@@ -118,6 +118,14 @@ git clone https://github.com/songoao25/one-word-photo ~/.claude/skills/one-word-
 python3 examples/build_examples.py   # 从 Lorem Picsum 拉公开底图并重渲染
 ```
 
+## 灵感来源与致谢
+
+「单字句号」这个玩法——日常照片上压一个字、带一个句号，严肃地给日常
+编目——灵感来自抖音创作者 **[@Rosyforo](https://www.douyin.com/search/Rosyforo)**
+的「严肃进入单字句号时代」系列。她的审美和玩法（字可以拉伸、空心、
+自由挪位置）是这个项目的起点，本仓库是受她启发做的开源工具：
+完全免费、没有任何收费，所有人都可以用。谢谢她。
+
 ## License
 
 代码与 Skill 文档：MIT（见 [LICENSE](LICENSE)）。

@@ -288,7 +288,8 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
 def render_one(photo, word, out=None, scene="", lang="", color="auto",
                avoid=(), font="auto", weight="bold", font_file=None,
                font_family=None, x=0.5, y=0.52, size=0.16,
-               crop_x=0.5, crop_y=0.5, explain=False, max_size=2048):
+               crop_x=0.5, crop_y=0.5, explain=False, max_size=2048,
+               stretch_x=1.0, stretch_y=1.0, outline=False, rotate=0.0):
     """渲染一张，返回结果 dict（供 CLI / --json / --batch 共用）。"""
     word = word.strip().rstrip("。．.!！?？…")
     if not word or " " in word or len(word) > 14:
@@ -377,17 +378,35 @@ def render_one(photo, word, out=None, scene="", lang="", color="auto",
     bbox = draw.textbbox((0, 0), word, font=fnt, **text_kw)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
 
-    cx, cy = side * x, side * y
-    draw.text((cx - tw / 2 - bbox[0], cy - th / 2 - bbox[1]),
-              word, font=fnt, fill=rgb, **text_kw)
-
-    # 空心圆环句号：所有语言统一用圆环（品牌记号），贴词的句尾侧下角，
-    # LTR 在右、RTL 在左；直径与单字版一致，不随词长变。
+    # 字与圆环先画在透明层上，再整体拉伸/旋转/定位——原创作者的玩法：
+    # 字可以纵向拉长、横向压扁、空心描边、自由挪位置，不必永远正中实心。
     d = side * size * 0.27
     ring_w = max(2, int(d * 0.22))
-    rx = cx - tw / 2 - d * 1.18 if rtl else cx + tw / 2 + d * 0.18
-    ry = cy + th / 2 - d
-    draw.ellipse([rx, ry, rx + d, ry + d], outline=rgb, width=ring_w)
+    pad = int(d * 1.5) + 4
+    layer = Image.new("RGBA", (int(tw + pad * 2 + d), int(th + pad * 2)), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    if outline:
+        # 空心描边字：只留轮廓，照片从字里透出来
+        ld.text((pad - bbox[0], pad - bbox[1]), word, font=fnt,
+                fill=(0, 0, 0, 0), stroke_width=max(2, int(font_size * 0.04)),
+                stroke_fill=rgb + (255,), **text_kw)
+    else:
+        ld.text((pad - bbox[0], pad - bbox[1]), word, font=fnt,
+                fill=rgb + (255,), **text_kw)
+    # 空心圆环句号：所有语言统一用圆环（品牌记号），贴词的句尾侧下角，
+    # LTR 在右、RTL 在左；直径与单字版一致，不随词长变。
+    rx = pad - d * 1.18 if rtl else pad + tw + d * 0.18
+    ry = pad + th - d
+    ld.ellipse([rx, ry, rx + d, ry + d], outline=rgb + (255,), width=ring_w)
+    if stretch_x != 1.0 or stretch_y != 1.0:
+        layer = layer.resize(
+            (max(1, int(layer.size[0] * stretch_x)),
+             max(1, int(layer.size[1] * stretch_y))), Image.LANCZOS)
+    if rotate:
+        layer = layer.rotate(rotate, expand=True, resample=Image.BICUBIC)
+    cx, cy = side * x, side * y
+    im.paste(layer, (int(cx - layer.size[0] / 2), int(cy - layer.size[1] / 2)),
+             mask=layer.split()[-1])
 
     out = out or f"{word}.jpg"
     parent = os.path.dirname(os.path.abspath(out))
@@ -423,6 +442,13 @@ def main():
                     help="单字字宽占画面比例（甜区 0.13-0.18）；多字母词按此字号起步自适应缩放")
     ap.add_argument("--crop-x", type=float, default=0.5, help="裁方横位置 0-1")
     ap.add_argument("--crop-y", type=float, default=0.5, help="裁方纵位置 0-1")
+    ap.add_argument("--stretch-x", type=float, default=1.0,
+                    help="字横向拉伸倍数（<1 压扁，>1 拉宽）")
+    ap.add_argument("--stretch-y", type=float, default=1.0,
+                    help="字纵向拉伸倍数（原创玩法：1.3-1.8 拉成长字）")
+    ap.add_argument("--outline", action="store_true",
+                    help="空心描边字，照片从字里透出来")
+    ap.add_argument("--rotate", type=float, default=0.0, help="字旋转角度（度）")
     ap.add_argument("--max-size", type=int, default=2048,
                     help="输出最长边上限（默认 2048，0=不限）")
     ap.add_argument("--explain", action="store_true", help="打印自适应选色打分")
@@ -457,7 +483,8 @@ def main():
         for i, item in enumerate(items, 1):
             opts = {k: item[k] for k in
                     ("scene", "lang", "color", "font", "weight", "font_file",
-                     "font_family", "x", "y", "size", "crop_x", "crop_y", "max_size")
+                     "font_family", "x", "y", "size", "crop_x", "crop_y", "max_size",
+                     "stretch_x", "stretch_y", "outline", "rotate")
                     if k in item}
             if opts.get("color", "auto") == "auto" and recent:
                 opts["avoid"] = recent[-2:]
@@ -492,7 +519,8 @@ def main():
             font=args.font, weight=args.weight, font_file=args.font_file,
             font_family=args.font_family, x=args.x, y=args.y, size=args.size,
             crop_x=args.crop_x, crop_y=args.crop_y, explain=args.explain,
-            max_size=args.max_size or 10**9)
+            max_size=args.max_size or 10**9, stretch_x=args.stretch_x,
+            stretch_y=args.stretch_y, outline=args.outline, rotate=args.rotate)
     except ValueError as e:
         sys.exit(str(e))
     if args.json:
