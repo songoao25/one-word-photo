@@ -285,11 +285,143 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
             print(f"  {name}: {s:.3f}", file=sys.stderr)
     return best, PALETTE[best][0]
 
+def warp_layer(layer, mode, strength=1.0):
+    """字层扭曲：wave 波浪 / bulge 膨胀 / pinch 收缩 / twist 旋扭。"""
+    import numpy as np
+    arr = np.asarray(layer).astype(np.float32)
+    h, w = arr.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    cx, cy = w / 2, h / 2
+    dx, dy = xx - cx, yy - cy
+    r = np.sqrt(dx * dx + dy * dy) / max(cx, cy)
+    if mode == "wave":
+        sx = xx + np.sin(yy / h * 6.28 * 2) * w * 0.04 * strength
+        sy = yy + np.cos(xx / w * 6.28 * 2) * h * 0.02 * strength
+    elif mode in ("bulge", "pinch"):
+        k = (0.45 if mode == "bulge" else -0.45) * strength
+        scale = 1 + k * np.exp(-r * r * 2.2)
+        sx, sy = cx + dx / scale, cy + dy / scale
+    elif mode == "twist":
+        ang = (0.55 * strength) * np.exp(-r * r * 1.6)
+        cos_a, sin_a = np.cos(ang), np.sin(ang)
+        sx = cx + dx * cos_a - dy * sin_a
+        sy = cy + dx * sin_a + dy * cos_a
+    else:
+        raise ValueError(f"未知扭曲 {mode}，可用 wave/bulge/pinch/twist")
+    # 双线性采样
+    x0 = np.clip(np.floor(sx).astype(int), 0, w - 1)
+    y0 = np.clip(np.floor(sy).astype(int), 0, h - 1)
+    x1 = np.clip(x0 + 1, 0, w - 1)
+    y1 = np.clip(y0 + 1, 0, h - 1)
+    fx = np.clip(sx - x0, 0, 1)[..., None]
+    fy = np.clip(sy - y0, 0, 1)[..., None]
+    out = (arr[y0, x0] * (1 - fx) * (1 - fy) + arr[y0, x1] * fx * (1 - fy)
+           + arr[y1, x0] * (1 - fx) * fy + arr[y1, x1] * fx * fy)
+    return Image.fromarray(np.clip(out, 0, 255).astype("uint8"), "RGBA")
+
+
+def _apple_makernote(uuid_str):
+    """构造 Apple MakerNote，内含 ContentIdentifier（tag 0x0011）。"""
+    import struct
+    uid = uuid_str.encode() + b"\x00"
+    # MakerNote 内嵌 TIFF（大端）：头 8 + IFD(2+12+4) + UUID 数据
+    header = b"Apple iOS\x00\x00\x01" + b"MM\x00*\x00\x00\x00\x08"
+    ifd = struct.pack(">H", 1)
+    ifd += struct.pack(">HHI", 0x0011, 2, len(uid))  # ASCII
+    ifd += struct.pack(">I", 8 + 2 + 12 + 4)         # 数据偏移（相对 TIFF 头）
+    ifd += struct.pack(">I", 0)                      # 下一 IFD
+    return header + ifd + uid
+
+
+def _jpeg_with_content_id(jpeg_bytes, uuid_str):
+    """给 JPEG 注入 EXIF MakerNote（ContentIdentifier），Live Photo 配对用。"""
+    import struct
+    note = _apple_makernote(uuid_str)
+    # EXIF TIFF（小端）：IFD0 只放 MakerNote(0x927C, UNDEFINED)
+    tiff = b"II*\x00\x08\x00\x00\x00"
+    ifd = struct.pack("<H", 1)
+    ifd += struct.pack("<HHI", 0x927C, 7, len(note))
+    ifd += struct.pack("<I", 8 + 2 + 12 + 4)
+    ifd += struct.pack("<I", 0)
+    app1 = b"Exif\x00\x00" + tiff + ifd + note
+    segment = b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1
+    assert jpeg_bytes[:2] == b"\xff\xd8"
+    return jpeg_bytes[:2] + segment + jpeg_bytes[2:]
+
+
+def render_live(photo, word, out_base, anim="live", duration=2.0, fps=30,
+                **opts):
+    """输出实况/动画：live=JPG+MOV 配对（同 ContentIdentifier），
+    gif/mp4/webp=单文件动画。字以 bouncy 弹簧弹入、圆环随字落定。"""
+    import io
+    import math
+    import subprocess
+    import uuid as uuid_mod
+    result = render_one(photo, word, out=out_base + ".jpg", _parts=True, **opts)
+    base, layer, cx, cy = result.pop("_parts")
+    side = base.size[0]
+    if side > 1080:
+        base = base.resize((1080, 1080), Image.LANCZOS)
+        layer = layer.resize((int(layer.size[0] * 1080 / side),
+                              int(layer.size[1] * 1080 / side)), Image.LANCZOS)
+        cx, cy, side = cx * 1080 / side, cy * 1080 / side, 1080
+
+    def frame(t):
+        # bouncy 弹簧：0.55 起步、过冲后落定（apple-motion bouncy 的近似）
+        s = 1 - 0.45 * math.exp(-5.5 * t) * math.cos(11 * t)
+        im = base.copy()
+        lw = max(1, int(layer.size[0] * s))
+        lh = max(1, int(layer.size[1] * s))
+        scaled = layer.resize((lw, lh), Image.LANCZOS)
+        im.paste(scaled, (int(cx - lw / 2), int(cy - lh / 2)),
+                 mask=scaled.split()[-1])
+        return im
+
+    n = int(duration * fps)
+    frames = [frame(i / fps) for i in range(n)]
+    outputs = {}
+    if anim == "gif":
+        path = out_base + ".gif"
+        frames[0].save(path, save_all=True, append_images=frames[1:],
+                       duration=int(1000 / fps), loop=0)
+        outputs["gif"] = path
+        return {**result, **outputs}
+    ext = "mov" if anim == "live" else anim
+    path = f"{out_base}.{ext}"
+    uid = str(uuid_mod.uuid4()).upper()
+    cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{side}x{side}", "-r", str(fps), "-i", "-",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18"]
+    if anim == "live":
+        cmd += ["-movflags", "use_metadata_tags", "-metadata",
+                f"com.apple.quicktime.content.identifier={uid}"]
+    cmd.append(path)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for fr in frames:
+        proc.stdin.write(fr.tobytes())
+    proc.stdin.close()
+    if proc.wait() != 0:
+        raise RuntimeError("ffmpeg 编码失败")
+    outputs[ext] = path
+    if anim == "live":
+        # 静帧 JPG 注入同一 ContentIdentifier，与 MOV 配对
+        buf = io.BytesIO()
+        frames[-1].save(buf, "JPEG", quality=92)
+        with open(out_base + ".jpg", "wb") as f:
+            f.write(_jpeg_with_content_id(buf.getvalue(), uid))
+        outputs["jpg"] = out_base + ".jpg"
+        outputs["content_id"] = uid
+    return {**result, **outputs}
+
+
+
 def render_one(photo, word, out=None, scene="", lang="", color="auto",
                avoid=(), font="auto", weight="bold", font_file=None,
                font_family=None, x=0.5, y=0.52, size=0.16,
                crop_x=0.5, crop_y=0.5, explain=False, max_size=2048,
-               stretch_x=1.0, stretch_y=1.0, outline=False, rotate=0.0):
+               stretch_x=1.0, stretch_y=1.0, outline=False, rotate=0.0,
+               warp="none", warp_strength=1.0, _parts=False):
     """渲染一张，返回结果 dict（供 CLI / --json / --batch 共用）。"""
     word = word.strip().rstrip("。．.!！?？…")
     if not word or " " in word or len(word) > 14:
@@ -402,9 +534,12 @@ def render_one(photo, word, out=None, scene="", lang="", color="auto",
         layer = layer.resize(
             (max(1, int(layer.size[0] * stretch_x)),
              max(1, int(layer.size[1] * stretch_y))), Image.LANCZOS)
+    if warp != "none":
+        layer = warp_layer(layer, warp, warp_strength)
     if rotate:
         layer = layer.rotate(rotate, expand=True, resample=Image.BICUBIC)
     cx, cy = side * x, side * y
+    base = im.copy()
     im.paste(layer, (int(cx - layer.size[0] / 2), int(cy - layer.size[1] / 2)),
              mask=layer.split()[-1])
 
@@ -412,8 +547,11 @@ def render_one(photo, word, out=None, scene="", lang="", color="auto",
     parent = os.path.dirname(os.path.abspath(out))
     os.makedirs(parent, exist_ok=True)
     im.save(out, quality=92)
-    return {"out": out, "word": word, "script": script, "font": kind_used,
-            "weight": weight, "color": color_name, "hex": hexval}
+    result = {"out": out, "word": word, "script": script, "font": kind_used,
+              "weight": weight, "color": color_name, "hex": hexval}
+    if _parts:
+        result["_parts"] = (base, layer, cx, cy)
+    return result
 
 
 def main():
@@ -449,6 +587,13 @@ def main():
     ap.add_argument("--outline", action="store_true",
                     help="空心描边字，照片从字里透出来")
     ap.add_argument("--rotate", type=float, default=0.0, help="字旋转角度（度）")
+    ap.add_argument("--warp", choices=["none","wave","bulge","pinch","twist"],
+                    default="none", help="扭曲：wave 波浪/bulge 膨胀/pinch 收缩/twist 旋扭")
+    ap.add_argument("--warp-strength", type=float, default=1.0, help="扭曲强度")
+    ap.add_argument("--live", action="store_true",
+                    help="输出 Live Photo 配对（JPG+MOV，字弹簧弹入）")
+    ap.add_argument("--anim", choices=["gif","mp4","webp"],
+                    help="输出动画文件（字弹簧弹入）")
     ap.add_argument("--max-size", type=int, default=2048,
                     help="输出最长边上限（默认 2048，0=不限）")
     ap.add_argument("--explain", action="store_true", help="打印自适应选色打分")
@@ -511,6 +656,20 @@ def main():
 
     if not args.photo or not args.word:
         ap.error("需要 photo 和 word，或用 --batch / --list-fonts")
+    if args.live or args.anim:
+        out_base = (args.out or args.word).rsplit(".", 1)[0]
+        result = render_live(
+            args.photo, args.word, out_base,
+            anim="live" if args.live else args.anim,
+            scene=args.scene, lang=args.lang, color=args.color,
+            font=args.font, weight=args.weight, font_file=args.font_file,
+            font_family=args.font_family, x=args.x, y=args.y, size=args.size,
+            crop_x=args.crop_x, crop_y=args.crop_y,
+            stretch_x=args.stretch_x, stretch_y=args.stretch_y,
+            outline=args.outline, rotate=args.rotate,
+            warp=args.warp, warp_strength=args.warp_strength)
+        print(result)
+        return
     try:
         result = render_one(
             args.photo, args.word, out=args.out, scene=args.scene,
@@ -520,7 +679,8 @@ def main():
             font_family=args.font_family, x=args.x, y=args.y, size=args.size,
             crop_x=args.crop_x, crop_y=args.crop_y, explain=args.explain,
             max_size=args.max_size or 10**9, stretch_x=args.stretch_x,
-            stretch_y=args.stretch_y, outline=args.outline, rotate=args.rotate)
+            stretch_y=args.stretch_y, outline=args.outline, rotate=args.rotate,
+            warp=args.warp, warp_strength=args.warp_strength)
     except ValueError as e:
         sys.exit(str(e))
     if args.json:

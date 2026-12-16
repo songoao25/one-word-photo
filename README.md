@@ -72,6 +72,15 @@ python3 render.py photo.jpg 山 --weight black       # 字重 light..black
 python3 render.py photo.jpg 犬 --font-family "LXGW WenKai"  # 按字体名
 python3 render.py --list-fonts 犬                   # 查本机可用风格×字重
 
+# 变体：拉伸 / 空心 / 扭曲 / 缩放 / 自由位置
+python3 render.py photo.jpg 咪 --stretch-y 1.7 --x 0.38
+python3 render.py photo.jpg 幸 --outline --size 0.24
+python3 render.py photo.jpg 犬 --warp twist        # wave/bulge/pinch/twist
+
+# 实况照片与动画：字弹簧弹入
+python3 render.py photo.jpg 犬 --live              # JPG+MOV 配对（同 ContentIdentifier）
+python3 render.py photo.jpg 犬 --anim mp4          # 或 gif/webp
+
 # 批量成组：JSON 清单一次跑完，颜色自动避开前两张轮换，--json 结构化返回
 python3 render.py --batch manifest.json --out-dir out --json
 
