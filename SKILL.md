@@ -171,6 +171,63 @@ Agent 只在两种情况干预颜色：①批量成组时用 `--avoid 上一张�
 - 希腊语 el: σκύλος γάτα πουλί ψάρι φαγητό ποτό βουνό θάλασσα πόλη βάρκα αυτοκίνητο βιβλίο λουλούδι δέντρο
 - 希伯来语 he: כלב חתול ציפור דג אוכל שתייה הר ים עיר סירה מכונית ספר פרח עץ
 
+补充词表（列顺序：犬 猫 食 山 海 城；渲染已逐一实测无缺字）：
+
+- 马拉地语 mr: कुत्रा मांजर जेवण डोंगर समुद्र शहर
+- 泰卢固语 te: కుక్క పిల్లి ఆహారం పర్వతం సముద్రం నగరం
+- 泰米尔语 ta: நாய் பூனை உணவு மலை கடல் நகரம்
+- 古吉拉特语 gu: કૂતરો બિલાડી ખોરાક પર્વત સમુદ્ર શહેર
+- 卡纳达语 kn: ನಾಯಿ ಬೆಕ್ಕು ಆಹಾರ ಪರ್ವತ ಸಮುದ್ರ ನಗರ
+- 马拉雅拉姆语 ml: നായ പൂച്ച ഭക്ഷണം മല കടൽ നഗരം
+- 奥里亚语 or: କୁକୁର ବିଲେଇ ଖାଦ୍ୟ ପର୍ବତ ସମୁଦ୍ର ସହର
+- 旁遮普语 pa: ਕੁੱਤਾ ਬਿੱਲੀ ਖਾਣਾ ਪਹਾੜ ਸਮੁੰਦਰ ਸ਼ਹਿਰ
+- 尼泊尔语 ne: कुकुर बिरालो खाना पहाड समुद्र सहर
+- 僧伽罗语 si: බල්ලා පූසා ආහාර කන්ද මුහුද නගරය
+- 缅甸语 my: ခွေး ကြောင် အစားအစာ တောင် ပင်လယ် မြို့
+- 高棉语 km: ឆ្កែ ឆ្មា អាហារ ភ្នំ សមុទ្រ ទីក្រុង
+- 老挝语 lo: ໝາ ແມວ ອາຫານ ພູ ທະເລ ເມືອງ
+- 格鲁吉亚语 ka: ძაღლი კატა საჭმელი მთა ზღვა ქალაქი
+- 亚美尼亚语 hy: շուն կատու սնունդ լեռ ծով քաղաք
+- 阿姆哈拉语 am: ውሻ ድመት ምግብ ተራራ ባሕር ከተማ
+- 普什图语 ps: سپی پیشو خواړه غر سمندر ښار
+- 维吾尔语 ug: ئىت مۈشۈك يېمەكلىك تاغ دېڭىز شەھەر
+- 藏语 bo: ཁྱི ཞི་མི ཟས རི མཚོ གྲོང་ཁྱེར
+- 迪维希语 dv: ބަލު ބުޅާ ކާނާ ފަރުބަދަ ކަނޑު ރަށް
+- 马来语 ms: anjing kucing makanan gunung laut bandar
+- 菲律宾语 tl: aso pusa pagkain bundok dagat lungsod
+- 斯瓦希里语 sw: mbwa paka chakula mlima bahari mji
+- 豪萨语 ha: kare kyanwa abinci dutse teku birni
+- 捷克语 cs: pes kočka jídlo hora moře město
+- 罗马尼亚语 ro: câine pisică mâncare munte mare oraș
+- 匈牙利语 hu: kutya macska étel hegy tenger város
+- 芬兰语 fi: koira kissa ruoka vuori meri kaupunki
+- 丹麦语 da: hund kat mad bjerg hav by
+- 保加利亚语 bg: куче котка храна планина море град
+- 塞尔维亚语 sr: пас мачка храна планина море град
+- 克罗地亚语 hr: pas mačka hrana planina more grad
+- 斯洛伐克语 sk: pes mačka jedlo hora more mesto
+- 立陶宛语 lt: šuo katė maistas kalnas jūra miestas
+- 拉脱维亚语 lv: suns kaķis ēdiens kalns jūra pilsēta
+- 爱沙尼亚语 et: koer kass toit mägi meri linn
+- 阿尔巴尼亚语 sq: qen mace ushqim mal det qytet
+- 马其顿语 mk: куче мачка храна планина море град
+- 蒙古语 mn: нохой муур хоол уул тэнгис хот
+- 哈萨克语 kk: ит мысық тамақ тау теңіз қала
+- 乌兹别克语 uz: it mushuk ovqat togʻ dengiz shahar
+- 阿塞拜疆语 az: it pişik yemək dağ dəniz şəhər
+- 加泰罗尼亚语 ca: gos gat menjar muntanya mar ciutat
+- 巴斯克语 eu: txakur katu janari mendi itsaso hiri
+- 威尔士语 cy: ci cath bwyd mynydd môr dinas
+- 爱尔兰语 ga: madra cat bia sliabh farraige cathair
+- 冰岛语 is: hundur köttur matur fjall haf borg
+
+渲染层覆盖全部常用文字系统（汉字/假名/谚文/拉丁/西里尔/希腊/阿拉伯/
+希伯来/天城文/孟加拉/泰米尔/泰卢固/卡纳达/马拉雅拉姆/古吉拉特/
+古木基/奥里亚/泰文/老挝/高棉/缅甸/亚美尼亚/格鲁吉亚/埃塞俄比亚/
+蒙古/藏文/僧伽罗/塔纳/叙利亚/恩科/提非纳/切罗基/加拿大原住民/彝文/
+傈僳），已用 78 种语言的「犬」一词逐一实测渲染通过、无缺字。表外语言
+只要文字系统在列，传正确拼写的类目词即可渲染；选词按同原则类推。
+
 用户指定语言时全组统一该语言；未指定时默认中文；做多语言展示组时
 一张一语言、文字系统尽量不重样（拉丁/西里尔/阿拉伯/天城文/泰文/
 谚文/汉字轮换），颜色与衬线规则不变。

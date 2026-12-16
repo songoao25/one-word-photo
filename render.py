@@ -73,6 +73,15 @@ SCRIPTS = [
     ("Mongolian", [(0x1800, 0x18AF)], "Mongolian", False),
     ("Tibetan", [(0x0F00, 0x0FFF)], "Tibetan", False),
     ("Sinhala", [(0x0D80, 0x0DFF)], "Sinhala", False),
+    ("Oriya", [(0x0B00, 0x0B7F)], "Oriya", False),          # 奥里亚语（印度）
+    ("Thaana", [(0x0780, 0x07BF)], "Thaana", True),         # 迪维希语（马尔代夫）
+    ("Syriac", [(0x0700, 0x074F)], "Syriac", True),
+    ("NKo", [(0x07C0, 0x07FF)], "NKo", True),               # 西非曼丁语
+    ("Tifinagh", [(0x2D30, 0x2D7F)], "Tifinagh", False),    # 柏柏尔语
+    ("Cherokee", [(0x13A0, 0x13FF)], "Cherokee", False),
+    ("CanadianAboriginal", [(0x1400, 0x167F)], "CanadianAboriginal", False),
+    ("Yi", [(0xA000, 0xA48F)], "Yi", False),                # 彝语
+    ("Lisu", [(0xA4D0, 0xA4FF)], "Lisu", False),            # 傈僳语
     ("Greek", [(0x0370, 0x03FF)], "", False),
     ("Cyrillic", [(0x0400, 0x04FF)], "", False),
     ("Latin", [(0x0041, 0x024F), (0x1E00, 0x1EFF)], "", False),
@@ -272,9 +281,11 @@ def main():
         font, _ = find_font(kind, suffix, font_size)
         if font is not None:
             return font, kind
-        font, _ = find_font("sans", suffix, font_size)
+        # 该文字系统可能只有一档字体（如藏文只有衬线档），回退到另一档
+        other = "serif" if kind == "sans" else "sans"
+        font, _ = find_font(other, suffix, font_size)
         if font is not None:
-            return font, "sans(fallback)"
+            return font, f"{other}(fallback)"
         sys.exit(f"找不到 {script} 文字系统的粗体字体，请用 --font-file 指定。")
 
     draw = ImageDraw.Draw(im)
