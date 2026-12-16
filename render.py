@@ -97,24 +97,62 @@ def detect_script(word):
     return "Latin", "", False
 
 
-def font_candidates(kind, suffix):
-    """按文字系统生成字体候选：Linux Noto 优先，macOS/Windows 系统字体兜底。"""
-    family = "NotoSans" if kind == "sans" else "NotoSerif"
+FONT_STYLES = ["sans", "serif", "kai", "rounded", "mono"]
+FONT_WEIGHTS = {"light": "Light", "regular": "Regular", "medium": "Medium",
+                "semibold": "SemiBold", "bold": "Bold", "black": "Black"}
+
+
+def font_candidates(kind, suffix, weight="bold"):
+    """按风格×文字系统×字重生成字体候选：Linux Noto 优先，macOS/Windows 兜底。
+
+    风格：sans 黑体 / serif 宋体 / kai 楷体（CJK）/ rounded 圆体 / mono 等宽。
+    字重：light/regular/medium/semibold/bold/black，缺档时自动回退 bold→regular。
+    """
+    w = FONT_WEIGHTS.get(weight, "Bold")
+    weights = [w] + [x for x in ("Bold", "Regular") if x != w]
+    home = os.path.expanduser("~")
     paths = []
-    if suffix == "CJK":
-        paths += [f"/usr/share/fonts/opentype/noto/{family}CJK-Bold.ttc",
-                  f"/usr/share/fonts/truetype/noto/{family}CJK-Bold.ttc"]
-    elif suffix:
-        paths += [f"/usr/share/fonts/truetype/noto/{family}{suffix}-Bold.ttf",
-                  f"/usr/share/fonts/opentype/noto/{family}{suffix}-Bold.ttf"]
-        if suffix == "Arabic" and kind == "serif":
-            # 阿拉伯语的「衬线位」是 Naskh 体（碑刻感），Kufi 是几何无衬线位
-            paths.insert(0, "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf")
-        if suffix == "Arabic" and kind == "sans":
-            paths.insert(0, "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf")
-    else:  # 拉丁/西里尔/希腊：Noto Sans/Serif 本体即覆盖
-        paths += [f"/usr/share/fonts/truetype/noto/{family}-Bold.ttf",
-                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+    if kind == "kai":
+        paths += [f"{home}/.fonts/LXGWWenKai-Medium.ttf",
+                  f"{home}/.fonts/LXGWWenKai-Regular.ttf",
+                  "/System/Library/Fonts/Supplemental/STKaiti.ttf",
+                  "/System/Library/Fonts/STKaiti.ttf",
+                  "C:/Windows/Fonts/simkai.ttf"]
+        return paths
+    if kind == "rounded":
+        paths += ["/System/Library/Fonts/Supplemental/Arial Rounded MT Bold.ttf",
+                  "/System/Library/Fonts/Hiragino Maru Gothic ProN.ttc",
+                  "C:/Windows/Fonts/arialrounded.ttf"]
+        # Linux 上找名字带 Rounded 的字体
+        for d in ("/usr/share/fonts", f"{home}/.fonts"):
+            for root, _dirs, files in os.walk(d):
+                for fn in files:
+                    if "Rounded" in fn and fn.lower().endswith((".ttf", ".otf", ".ttc")):
+                        paths.append(os.path.join(root, fn))
+        return paths
+    if kind == "mono":
+        for ww in weights:
+            paths += [f"/usr/share/fonts/truetype/noto/NotoSansMono-{ww}.ttf",
+                      "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+                      "/System/Library/Fonts/Menlo.ttc",
+                      "C:/Windows/Fonts/consolab.ttf"]
+        return paths
+    family = "NotoSans" if kind == "sans" else "NotoSerif"
+    for ww in weights:
+        if suffix == "CJK":
+            paths += [f"/usr/share/fonts/opentype/noto/{family}CJK-{ww}.ttc",
+                      f"/usr/share/fonts/truetype/noto/{family}CJK-{ww}.ttc"]
+        elif suffix:
+            paths += [f"/usr/share/fonts/truetype/noto/{family}{suffix}-{ww}.ttf",
+                      f"/usr/share/fonts/opentype/noto/{family}{suffix}-{ww}.ttf"]
+            if suffix == "Arabic" and kind == "serif":
+                # 阿拉伯语的「衬线位」是 Naskh 体（碑刻感），Kufi 是几何无衬线位
+                paths.insert(0, f"/usr/share/fonts/truetype/noto/NotoNaskhArabic-{ww}.ttf")
+            if suffix == "Arabic" and kind == "sans":
+                paths.insert(0, f"/usr/share/fonts/truetype/noto/NotoKufiArabic-{ww}.ttf")
+        else:  # 拉丁/西里尔/希腊：Noto Sans/Serif 本体即覆盖
+            paths += [f"/usr/share/fonts/truetype/noto/{family}-{ww}.ttf",
+                      "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
     # macOS / Windows 兜底（多文字覆盖的系统字体）
     if kind == "sans":
         paths += ["/System/Library/Fonts/PingFang.ttc",
@@ -127,8 +165,8 @@ def font_candidates(kind, suffix):
     return paths
 
 
-def find_font(kind, suffix, size):
-    for path in font_candidates(kind, suffix):
+def find_font(kind, suffix, size, weight="bold"):
+    for path in font_candidates(kind, suffix, weight):
         if os.path.exists(path):
             # Noto CJK TTC 内顺序 JP, KR, SC, TC, HK，取 SC 字形
             index = 2 if "CJK" in path and path.endswith(".ttc") else 0
@@ -137,6 +175,34 @@ def find_font(kind, suffix, size):
             except Exception:
                 continue
     return None, None
+
+
+def resolve_family(family, weight="bold"):
+    """按字体名找文件：先 fc-match（Linux），再扫字体目录文件名。"""
+    import subprocess
+    wnum = {"light": 300, "regular": 400, "medium": 500,
+            "semibold": 600, "bold": 700, "black": 900}[weight]
+    try:
+        out = subprocess.run(
+            ["fc-match", "-f", "%{file}\t%{family}", f"{family}:weight={wnum}"],
+            capture_output=True, text=True, timeout=10)
+        path, fam = out.stdout.split("\t", 1)
+        if os.path.exists(path) and family.split()[0].lower() in fam.lower():
+            return path
+    except Exception:
+        pass
+    needle = family.replace(" ", "").lower()
+    home = os.path.expanduser("~")
+    for d in (f"{home}/.fonts", "/usr/share/fonts",
+              "/System/Library/Fonts", "C:/Windows/Fonts"):
+        if not os.path.isdir(d):
+            continue
+        for root, _dirs, files in os.walk(d):
+            for fn in files:
+                if needle in fn.replace(" ", "").replace("-", "").lower() \
+                        and fn.lower().endswith((".ttf", ".otf", ".ttc")):
+                    return os.path.join(root, fn)
+    return None
 
 
 def hex_to_rgb(h):
@@ -219,87 +285,72 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
             print(f"  {name}: {s:.3f}", file=sys.stderr)
     return best, PALETTE[best][0]
 
-
-def main():
-    ap = argparse.ArgumentParser(description="一字。照片体（多语言）")
-    ap.add_argument("photo")
-    ap.add_argument("word", help="一个词：中文单字，或任何语言的一个名词（选词规则见 SKILL.md）")
-    ap.add_argument("--lang", default="", help="语言代码提示（如 ar/hi/th），默认按文字系统自动识别")
-    ap.add_argument("--out", help="输出路径，默认 <词>.jpg")
-    ap.add_argument("--color", default="auto",
-                    help="auto（默认，自适应对撞）/ 品红/红/黄/绿/青/蓝 / #RRGGBB")
-    ap.add_argument("--avoid", default="", help="auto 时避开的颜色，逗号分隔（批量轮换用）")
-    ap.add_argument("--font", choices=["auto", "sans", "serif"], default="auto",
-                    help="sans 无衬线（粗黑体）/ serif 衬线（粗宋体）/ auto 按 --scene 选")
-    ap.add_argument("--scene", default="",
-                    help="场景标签，--font auto 时用：nature/architecture/old 走衬线，"
-                         "food/animal/tech/street/modern/object/people/drink 走无衬线")
-    ap.add_argument("--font-file", help="指定字体文件，覆盖 --font")
-    ap.add_argument("--x", type=float, default=0.5, help="字中心横位置 0-1")
-    ap.add_argument("--y", type=float, default=0.52, help="字中心纵位置 0-1")
-    ap.add_argument("--size", type=float, default=0.16,
-                    help="单字字宽占画面比例（甜区 0.13-0.18）；多字母词按此字号起步自适应缩放")
-    ap.add_argument("--crop-x", type=float, default=0.5, help="裁方横位置 0-1")
-    ap.add_argument("--crop-y", type=float, default=0.5, help="裁方纵位置 0-1")
-    ap.add_argument("--explain", action="store_true", help="打印自适应选色打分")
-    args = ap.parse_args()
-
-    word = args.word.strip().rstrip("。.")
+def render_one(photo, word, out=None, scene="", lang="", color="auto",
+               avoid=(), font="auto", weight="bold", font_file=None,
+               font_family=None, x=0.5, y=0.52, size=0.16,
+               crop_x=0.5, crop_y=0.5, explain=False):
+    """渲染一张，返回结果 dict（供 CLI / --json / --batch 共用）。"""
+    word = word.strip().rstrip("。.")
     if not word or " " in word or len(word) > 14:
-        sys.exit("只许一个词。中文一个字，其他语言一个名词；带空格或太长就变标题了。")
+        raise ValueError("只许一个词。中文一个字，其他语言一个名词；带空格或太长就变标题了。")
     script, suffix, rtl = detect_script(word)
 
-    im = Image.open(args.photo).convert("RGB")
+    im = Image.open(photo).convert("RGB")
     w, h = im.size
     side = min(w, h)
-    left = int((w - side) * args.crop_x)
-    top = int((h - side) * args.crop_y)
+    left = int((w - side) * crop_x)
+    top = int((h - side) * crop_y)
     im = im.crop((left, top, left + side, top + side))
 
     # 颜色
-    if args.color == "auto":
-        avoid = [ALIASES.get(a.strip(), a.strip())
-                 for a in args.avoid.split(",") if a.strip()]
-        color_name, hexval = auto_color(im, args.x, args.y, avoid, args.explain)
-    elif args.color.startswith("#"):
-        color_name, hexval = args.color, args.color
+    if color == "auto":
+        avoid_names = [ALIASES.get(a.strip(), a.strip()) for a in avoid if a.strip()]
+        color_name, hexval = auto_color(im, x, y, avoid_names, explain)
+    elif color.startswith("#"):
+        color_name, hexval = color, color
     else:
-        color_name = ALIASES.get(args.color, args.color)
+        color_name = ALIASES.get(color, color)
         if color_name not in PALETTE:
-            sys.exit(f"未知颜色 {args.color}，可用：auto/品红/红/黄/绿/青/蓝/#RRGGBB")
+            raise ValueError(f"未知颜色 {color}，可用：auto/品红/红/黄/绿/青/蓝/#RRGGBB")
         hexval = PALETTE[color_name][0]
-    color = hex_to_rgb(hexval)
+    rgb = hex_to_rgb(hexval)
 
-    # 字体：按场景定衬线/无衬线，按文字系统找对应粗体；该文字无衬线档时回退无衬线
-    kind = args.font
+    # 字体风格：auto 按场景定衬线/无衬线；kai/rounded/mono 为可选风格档
+    kind = font
     if kind == "auto":
-        kind = "serif" if args.scene in SERIF_SCENES else "sans"
+        kind = "serif" if scene in SERIF_SCENES else "sans"
 
     def load_font(font_size):
-        if args.font_file:
-            return ImageFont.truetype(args.font_file, font_size), kind
-        font, _ = find_font(kind, suffix, font_size)
-        if font is not None:
-            return font, kind
-        # 该文字系统可能只有一档字体（如藏文只有衬线档），回退到另一档
-        other = "serif" if kind == "sans" else "sans"
-        font, _ = find_font(other, suffix, font_size)
-        if font is not None:
-            return font, f"{other}(fallback)"
-        sys.exit(f"找不到 {script} 文字系统的粗体字体，请用 --font-file 指定。")
+        if font_file:
+            return ImageFont.truetype(font_file, font_size), f"file:{font_file}"
+        if font_family:
+            path = resolve_family(font_family, weight)
+            if path:
+                return ImageFont.truetype(path, font_size), f"family:{font_family}"
+            raise ValueError(f"找不到字体 {font_family}，可用 --list-fonts 查看本机可用风格。")
+        fnt, _ = find_font(kind, suffix, font_size, weight)
+        if fnt is not None:
+            return fnt, kind
+        # 该风格/文字系统无此档（如藏文无无衬线、非 CJK 无楷体），回退顺序：
+        for fallback in ("serif", "sans"):
+            if fallback == kind:
+                continue
+            fnt, _ = find_font(fallback, suffix, font_size, weight)
+            if fnt is not None:
+                return fnt, f"{fallback}(fallback from {kind})"
+        raise ValueError(f"找不到 {script} 文字系统的字体，请用 --font-file 指定。")
 
     draw = ImageDraw.Draw(im)
-    direction = "rtl" if rtl else "ltr"
-    text_kw = {"direction": direction}
-    if args.lang:
-        text_kw["language"] = args.lang
+    text_kw = {"direction": "rtl" if rtl else "ltr"}
+    if lang:
+        text_kw["language"] = lang
 
-    # 词长自适应：单字（汉字/假名/谚文）按 --size 占宽；多字母词缩放进版心
+    # 词长自适应：单字（汉字/假名/谚文）按 size 占宽；多字母词缩放进版心
     # （词宽上限 46% 画面、字号上限 20%），短词放大、长词缩小，视觉重量恒定。
-    font_size = int(side * args.size)
+    font_size = int(side * size)
     for _ in range(3):
-        font, kind_used = load_font(font_size)
-        bbox = draw.textbbox((0, 0), word, font=font, **text_kw)
+        fnt, kind_used = load_font(font_size)
+        bbox = draw.textbbox((0, 0), word, font=fnt, **text_kw)
         tw = bbox[2] - bbox[0]
         if len(word) == 1 and script in ("Han", "Hiragana", "Katakana", "Hangul"):
             break
@@ -311,28 +362,125 @@ def main():
         if new_size == font_size:
             break
         font_size = new_size
-    font, kind_used = load_font(font_size)
-    bbox = draw.textbbox((0, 0), word, font=font, **text_kw)
+    fnt, kind_used = load_font(font_size)
+    bbox = draw.textbbox((0, 0), word, font=fnt, **text_kw)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
 
-    cx, cy = side * args.x, side * args.y
+    cx, cy = side * x, side * y
     draw.text((cx - tw / 2 - bbox[0], cy - th / 2 - bbox[1]),
-              word, font=font, fill=color, **text_kw)
+              word, font=fnt, fill=rgb, **text_kw)
 
     # 空心圆环句号：所有语言统一用圆环（品牌记号），贴词的句尾侧下角，
     # LTR 在右、RTL 在左；直径与单字版一致，不随词长变。
-    d = side * args.size * 0.27
+    d = side * size * 0.27
     ring_w = max(2, int(d * 0.22))
-    if rtl:
-        rx = cx - tw / 2 - d * 1.18
-    else:
-        rx = cx + tw / 2 + d * 0.18
+    rx = cx - tw / 2 - d * 1.18 if rtl else cx + tw / 2 + d * 0.18
     ry = cy + th / 2 - d
-    draw.ellipse([rx, ry, rx + d, ry + d], outline=color, width=ring_w)
+    draw.ellipse([rx, ry, rx + d, ry + d], outline=rgb, width=ring_w)
 
-    out = args.out or f"{word}.jpg"
+    out = out or f"{word}.jpg"
+    parent = os.path.dirname(os.path.abspath(out))
+    os.makedirs(parent, exist_ok=True)
     im.save(out, quality=92)
-    print(f"{out}  词={word}。 文字={script} 字体={kind_used} 颜色={color_name} {hexval}")
+    return {"out": out, "word": word, "script": script, "font": kind_used,
+            "weight": weight, "color": color_name, "hex": hexval}
+
+
+def main():
+    ap = argparse.ArgumentParser(description="一字。照片体（多语言·多字体）")
+    ap.add_argument("photo", nargs="?", help="照片路径（--batch/--list-fonts 时可省）")
+    ap.add_argument("word", nargs="?",
+                    help="一个词：中文单字，或任何语言的一个名词（选词规则见 SKILL.md）")
+    ap.add_argument("--lang", default="", help="语言代码提示（如 ar/hi/th），默认按文字系统自动识别")
+    ap.add_argument("--out", help="输出路径，默认 <词>.jpg")
+    ap.add_argument("--color", default="auto",
+                    help="auto（默认，自适应对撞）/ 品红/红/黄/绿/青/蓝 / #RRGGBB")
+    ap.add_argument("--avoid", default="", help="auto 时避开的颜色，逗号分隔（批量轮换用）")
+    ap.add_argument("--font", choices=["auto"] + FONT_STYLES, default="auto",
+                    help="auto 按 --scene 选衬线/无衬线；sans 黑体 / serif 宋体 / "
+                         "kai 楷体 / rounded 圆体 / mono 等宽")
+    ap.add_argument("--weight", choices=list(FONT_WEIGHTS), default="bold",
+                    help="字重 light/regular/medium/semibold/bold/black，默认 bold")
+    ap.add_argument("--font-family", help="按字体名指定（如 'LXGW WenKai'、'Georgia'）")
+    ap.add_argument("--font-file", help="指定字体文件，覆盖 --font/--font-family")
+    ap.add_argument("--scene", default="",
+                    help="场景标签，--font auto 时用：nature/architecture/old 走衬线，"
+                         "food/animal/tech/street/modern/object/people/drink 走无衬线")
+    ap.add_argument("--x", type=float, default=0.5, help="字中心横位置 0-1")
+    ap.add_argument("--y", type=float, default=0.52, help="字中心纵位置 0-1")
+    ap.add_argument("--size", type=float, default=0.16,
+                    help="单字字宽占画面比例（甜区 0.13-0.18）；多字母词按此字号起步自适应缩放")
+    ap.add_argument("--crop-x", type=float, default=0.5, help="裁方横位置 0-1")
+    ap.add_argument("--crop-y", type=float, default=0.5, help="裁方纵位置 0-1")
+    ap.add_argument("--explain", action="store_true", help="打印自适应选色打分")
+    ap.add_argument("--json", action="store_true",
+                    help="以 JSON 输出结果（Agent 调用时用，免解析文本）")
+    ap.add_argument("--batch", metavar="MANIFEST.json",
+                    help="批量：JSON 清单 [{photo,word,scene,lang,font,weight,color,out},...]，"
+                         "颜色 auto 时自动避开前两张轮换")
+    ap.add_argument("--out-dir", default=".", help="--batch 输出目录")
+    ap.add_argument("--list-fonts", action="store_true",
+                    help="列出本机对该词文字系统可用的字体风格×字重（word 可省，默认汉字）")
+    args = ap.parse_args()
+
+    if args.list_fonts:
+        script, suffix, _rtl = detect_script(args.word or args.photo or "犬")
+        print(f"文字系统: {script}（✓=本机有该档，△=回退相邻字重/风格可用，✗=无）")
+        for style in FONT_STYLES:
+            row = []
+            for weight, wname in FONT_WEIGHTS.items():
+                exact = any(os.path.exists(p) and wname in os.path.basename(p)
+                            for p in font_candidates(style, suffix, weight))
+                fnt, _ = find_font(style, suffix, 40, weight)
+                row.append(f"{weight}={'✓' if exact else ('△' if fnt else '✗')}")
+            print(f"  {style:8s} " + " ".join(row))
+        return
+
+    if args.batch:
+        import json
+        with open(args.batch, encoding="utf-8") as f:
+            items = json.load(f)
+        results, recent = [], []
+        for i, item in enumerate(items, 1):
+            opts = {k: item[k] for k in
+                    ("scene", "lang", "color", "font", "weight", "font_file",
+                     "font_family", "x", "y", "size", "crop_x", "crop_y")
+                    if k in item}
+            if opts.get("color", "auto") == "auto" and recent:
+                opts["avoid"] = recent[-2:]
+            out = item.get("out") or os.path.join(
+                args.out_dir, f"{i:02d}-{item['word']}.jpg")
+            result = render_one(item["photo"], item["word"], out=out, **opts)
+            results.append(result)
+            recent.append(result["color"])
+            if not args.json:
+                print(f"{result['out']}  词={result['word']}。 文字={result['script']} "
+                      f"字体={result['font']}/{result['weight']} "
+                      f"颜色={result['color']} {result['hex']}")
+        if args.json:
+            import json as _json
+            print(_json.dumps(results, ensure_ascii=False, indent=1))
+        return
+
+    if not args.photo or not args.word:
+        ap.error("需要 photo 和 word，或用 --batch / --list-fonts")
+    try:
+        result = render_one(
+            args.photo, args.word, out=args.out, scene=args.scene,
+            lang=args.lang, color=args.color,
+            avoid=[a for a in args.avoid.split(",") if a.strip()],
+            font=args.font, weight=args.weight, font_file=args.font_file,
+            font_family=args.font_family, x=args.x, y=args.y, size=args.size,
+            crop_x=args.crop_x, crop_y=args.crop_y, explain=args.explain)
+    except ValueError as e:
+        sys.exit(str(e))
+    if args.json:
+        import json
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"{result['out']}  词={result['word']}。 文字={result['script']} "
+              f"字体={result['font']}/{result['weight']} "
+              f"颜色={result['color']} {result['hex']}")
 
 
 if __name__ == "__main__":

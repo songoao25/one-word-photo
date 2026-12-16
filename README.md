@@ -63,22 +63,30 @@ python3 render.py photo.jpg Stadt --scene architecture
 python3 render.py photo.jpg قارب --scene old
 python3 render.py photo.jpg पहाड़ --scene nature
 
-# 指定字体 / 颜色
+# 指定字体 / 颜色（多字体：sans 黑体 / serif 宋体 / kai 楷体 / rounded 圆体 / mono 等宽）
 python3 render.py photo.jpg 楼 --font serif --color 绿
 python3 render.py photo.jpg 食 --font sans          # 颜色 auto
+python3 render.py photo.jpg 城 --font kai           # 楷体（CJK）
+python3 render.py photo.jpg dog --font mono         # 等宽
+python3 render.py photo.jpg 山 --weight black       # 字重 light..black
+python3 render.py photo.jpg 犬 --font-family "LXGW WenKai"  # 按字体名
+python3 render.py --list-fonts 犬                   # 查本机可用风格×字重
 
-# 批量成组：避开上一张的颜色轮换
-python3 render.py b.jpg 食 --scene food --avoid 青 --out 02-食.jpg
+# 批量成组：JSON 清单一次跑完，颜色自动避开前两张轮换，--json 结构化返回
+python3 render.py --batch manifest.json --out-dir out --json
 
 # 看自适应选色的打分过程
 python3 render.py photo.jpg 城 --scene architecture --explain
 ```
 
-参数：`--font auto|sans|serif`、`--scene` 场景标签（nature/architecture/old
+参数：`--font auto|sans|serif|kai|rounded|mono`、`--weight
+light|regular|medium|semibold|bold|black`、`--font-family` 按字体名、
+`--scene` 场景标签（nature/architecture/old
 走衬线，food/animal/tech/street/modern/object/people/drink 走无衬线）、
 `--color auto|品红|红|黄|绿|青|蓝|#RRGGBB`、`--avoid` 避开的颜色、
 `--x/--y` 字中心位置、`--size` 字宽占比（甜区 0.13–0.18）、
-`--crop-x/--crop-y` 裁方位置、`--font-file` 指定字体文件。
+`--crop-x/--crop-y` 裁方位置、`--font-file` 指定字体文件、
+`--batch/--out-dir/--json/--list-fonts` 批量与自检。
 
 ## 审美规则（摘要，完整版见 SKILL.md）
 
