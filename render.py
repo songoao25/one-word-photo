@@ -288,14 +288,25 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
 def render_one(photo, word, out=None, scene="", lang="", color="auto",
                avoid=(), font="auto", weight="bold", font_file=None,
                font_family=None, x=0.5, y=0.52, size=0.16,
-               crop_x=0.5, crop_y=0.5, explain=False):
+               crop_x=0.5, crop_y=0.5, explain=False, max_size=2048):
     """渲染一张，返回结果 dict（供 CLI / --json / --batch 共用）。"""
-    word = word.strip().rstrip("。.")
+    word = word.strip().rstrip("。．.!！?？…")
     if not word or " " in word or len(word) > 14:
         raise ValueError("只许一个词。中文一个字，其他语言一个名词；带空格或太长就变标题了。")
     script, suffix, rtl = detect_script(word)
 
-    im = Image.open(photo).convert("RGB")
+    # 手机照片带 EXIF 方向标记，不转正会横躺；透明图垫白底；超大图限边长
+    from PIL import ImageOps
+    im = ImageOps.exif_transpose(Image.open(photo))
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, "white")
+        bg.paste(im, mask=im.split()[-1])
+        im = bg
+    else:
+        im = im.convert("RGB")
+    if max(im.size) > max_size:
+        im.thumbnail((max_size, max_size), Image.LANCZOS)
     w, h = im.size
     side = min(w, h)
     left = int((w - side) * crop_x)
@@ -412,6 +423,8 @@ def main():
                     help="单字字宽占画面比例（甜区 0.13-0.18）；多字母词按此字号起步自适应缩放")
     ap.add_argument("--crop-x", type=float, default=0.5, help="裁方横位置 0-1")
     ap.add_argument("--crop-y", type=float, default=0.5, help="裁方纵位置 0-1")
+    ap.add_argument("--max-size", type=int, default=2048,
+                    help="输出最长边上限（默认 2048，0=不限）")
     ap.add_argument("--explain", action="store_true", help="打印自适应选色打分")
     ap.add_argument("--json", action="store_true",
                     help="以 JSON 输出结果（Agent 调用时用，免解析文本）")
@@ -444,13 +457,20 @@ def main():
         for i, item in enumerate(items, 1):
             opts = {k: item[k] for k in
                     ("scene", "lang", "color", "font", "weight", "font_file",
-                     "font_family", "x", "y", "size", "crop_x", "crop_y")
+                     "font_family", "x", "y", "size", "crop_x", "crop_y", "max_size")
                     if k in item}
             if opts.get("color", "auto") == "auto" and recent:
                 opts["avoid"] = recent[-2:]
             out = item.get("out") or os.path.join(
                 args.out_dir, f"{i:02d}-{item['word']}.jpg")
-            result = render_one(item["photo"], item["word"], out=out, **opts)
+            try:
+                result = render_one(item["photo"], item["word"], out=out, **opts)
+            except Exception as e:
+                result = {"out": out, "word": item.get("word"), "error": str(e)}
+                results.append(result)
+                if not args.json:
+                    print(f"✗ {out}  {e}")
+                continue
             results.append(result)
             recent.append(result["color"])
             if not args.json:
@@ -471,7 +491,8 @@ def main():
             avoid=[a for a in args.avoid.split(",") if a.strip()],
             font=args.font, weight=args.weight, font_file=args.font_file,
             font_family=args.font_family, x=args.x, y=args.y, size=args.size,
-            crop_x=args.crop_x, crop_y=args.crop_y, explain=args.explain)
+            crop_x=args.crop_x, crop_y=args.crop_y, explain=args.explain,
+            max_size=args.max_size or 10**9)
     except ValueError as e:
         sys.exit(str(e))
     if args.json:

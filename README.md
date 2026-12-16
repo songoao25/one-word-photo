@@ -102,9 +102,15 @@ light|regular|medium|semibold|bold|black`、`--font-family` 按字体名、
 
 ## 作为 Agent Skill 使用
 
-把本仓库放进你的 skills 目录（或让 Agent 读 `SKILL.md`），之后发照片说
-「做成一字。风格」即可：Agent 按决策树自动配字、定字体、调脚本自适应配色，
-批量时自动轮换颜色并控制衬线比例。
+```bash
+# 装进你的 Agent skills 目录（按你的 Agent 换路径）
+git clone https://github.com/songoao25/one-word-photo ~/.claude/skills/one-word-photo
+```
+
+之后发照片说「做成一字。风格」或「配个字」即可：Agent 按决策树自动配字、
+定字体、调脚本自适应配色，批量时自动轮换颜色并控制衬线比例，不追问细节。
+
+自检：`python3 tests/smoke_test.py`（无网络，合成图冒烟测试）。
 
 ## 重建示例
 
