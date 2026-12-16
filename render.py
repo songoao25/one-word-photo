@@ -42,6 +42,30 @@ PALETTE = {
 ALIASES = {"magenta": "品红", "pink": "品红", "red": "红", "yellow": "黄",
            "green": "绿", "cyan": "青", "blue": "蓝"}
 
+# 潘通历年年度色（2000-2025）：名字 -> hex（近似色值）
+PANTONE = {
+    "2025摩卡慕斯": "#A47864", "2024柔和桃": "#FFBE98", "2023非凡洋红": "#BE3455",
+    "2022长春花蓝": "#6667AB", "2021亮丽黄": "#F5DF4D", "2021极致灰": "#939597",
+    "2020经典蓝": "#0F4C81", "2019活珊瑚": "#FF6F61", "2018紫外光": "#5F4B8B",
+    "2017草木绿": "#88B04B", "2016粉晶": "#F7CAC9", "2016静谧蓝": "#92A8D1",
+    "2015玛萨拉酒红": "#955251", "2014兰花紫": "#B565A7", "2013翡翠绿": "#009473",
+    "2012探戈橘": "#DD4124", "2011忍冬红": "#D65076", "2010绿松石": "#45B5AA",
+    "2009含羞草黄": "#F0C05A", "2008蓝鸢尾": "#5A5B9F", "2007辣椒红": "#9B1B30",
+    "2006沙丘色": "#DECDBE", "2005蓝绿松": "#53B0AE", "2004虎百合": "#E2583E",
+    "2003水天蓝": "#7BC4C4", "2002真红": "#BF1932", "2001紫红玫瑰": "#C74375",
+    "2000蔚蓝": "#9BB7D4",
+}
+# 历史经典色：中国传统色 + 世界经典色
+CLASSIC = {
+    "朱红": "#FF4C00", "胭脂": "#9D2933", "黛蓝": "#426666", "竹青": "#789262",
+    "藤黄": "#FFC90E", "群青": "#4C8DAE", "藕荷": "#E4C6D0", "月白": "#D6ECF0",
+    "玄青": "#3D3B4F", "檀木": "#B36D61", "克莱因蓝": "#002FA7",
+    "蒂芙尼蓝": "#0ABAB5", "爱马仕橙": "#F37021", "英伦赛车绿": "#004225",
+    "勃艮第红": "#800020", "普鲁士蓝": "#003153", "威尼斯红": "#C80815",
+    "那不勒斯黄": "#FADA5E", "凡戴克棕": "#664228", "孔雀蓝": "#005F6B",
+}
+PALETTES = {"neon": None, "pantone": PANTONE, "classic": CLASSIC}
+
 # 场景 -> 字体。衬线给山水/建筑/旧物（有「碑刻感」），无衬线给日常/现代/活物。
 SERIF_SCENES = {"nature", "architecture", "old", "landscape", "city-old"}
 SANS_SCENES = {"food", "animal", "tech", "street", "modern", "object",
@@ -220,7 +244,7 @@ def luminance(rgb):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def auto_color(im, cx, cy, avoid=(), explain=False):
+def auto_color(im, cx, cy, avoid=(), explain=False, palette="neon"):
     """按「对撞」打分选霓虹色。
 
     三个信号：
@@ -255,8 +279,16 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
     else:
         dom_hue = center_hue
 
+    if palette == "neon":
+        entries = {n: v for n, v in PALETTE.items()}
+    else:
+        entries = {}
+        for n, hexval in PALETTES[palette].items():
+            h, _s, _v = colorsys.rgb_to_hsv(
+                *(c / 255 for c in hex_to_rgb(hexval)))
+            entries[n] = (hexval, h * 360)
     scores = {}
-    for name, (hexval, hue) in PALETTE.items():
+    for name, (hexval, hue) in entries.items():
         if name in avoid:
             continue
         # 落点饱和度低（灰/白/黑底）时色相对撞无意义，权重转给明度差。
@@ -271,10 +303,21 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
             near = sum(buckets[i] for i in range(12)
                        if hue_dist(i * 30 + 15, hue) <= 30)
             share = near / sat_total
-        pop = {"黄": 0.04, "品红": 0.04, "绿": 0.03, "青": 0.03,
-               "红": 0.01, "蓝": 0.0}[name]  # 霓虹跳脱度：蓝最沉，只在底色亮时胜出
-        score = 0.36 * clash_center + 0.24 * clash_dom + 0.40 * lum_diff \
-            + pop - 0.35 * max(0.0, share - 0.18)
+        if palette == "neon":
+            pop = {"黄": 0.04, "品红": 0.04, "绿": 0.03, "青": 0.03,
+                   "红": 0.01, "蓝": 0.0}[name]  # 霓虹跳脱度
+            score = 0.36 * clash_center + 0.24 * clash_dom + 0.40 * lum_diff \
+                + pop - 0.35 * max(0.0, share - 0.18)
+        else:
+            # 潘通/经典色走「有品味的呼应」：色相距离在 90-150° 最佳
+            # （既不撞色打架、也不同色糊掉），明度差保可读，饱和度适中加分。
+            dist = hue_dist(hue, center_hue)
+            harmony = max(0.0, 1 - abs(dist - 120) / 120) * (0.3 + 0.7 * center_sat)
+            _h, sat, _v = colorsys.rgb_to_hsv(
+                *(c / 255 for c in hex_to_rgb(hexval)))
+            sat_bonus = 0.08 * (1 - abs(sat - 0.55))
+            score = 0.42 * harmony + 0.46 * lum_diff + sat_bonus \
+                - 0.25 * max(0.0, share - 0.25)
         scores[name] = score
 
     best = max(scores, key=scores.get)
@@ -283,7 +326,7 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
               file=sys.stderr)
         for name, s in sorted(scores.items(), key=lambda kv: -kv[1]):
             print(f"  {name}: {s:.3f}", file=sys.stderr)
-    return best, PALETTE[best][0]
+    return best, entries[best][0]
 
 def warp_layer(layer, mode, strength=1.0):
     """字层扭曲：wave 波浪 / bulge 膨胀 / pinch 收缩 / twist 旋扭。"""
@@ -349,7 +392,7 @@ def _jpeg_with_content_id(jpeg_bytes, uuid_str):
     return jpeg_bytes[:2] + segment + jpeg_bytes[2:]
 
 
-def render_live(photo, word, out_base, anim="live", duration=2.0, fps=30,
+def render_live(photo, word, out_base, anim="live", duration=2.4, fps=60,
                 **opts):
     """输出实况/动画：live=JPG+MOV 配对（同 ContentIdentifier），
     gif/mp4/webp=单文件动画。字以 bouncy 弹簧弹入、圆环随字落定。"""
@@ -366,19 +409,59 @@ def render_live(photo, word, out_base, anim="live", duration=2.0, fps=30,
                               int(layer.size[1] * 1080 / side)), Image.LANCZOS)
         cx, cy, side = cx * 1080 / side, cy * 1080 / side, 1080
 
-    def frame(t):
-        # bouncy 弹簧：0.55 起步、过冲后落定（apple-motion bouncy 的近似）
-        s = 1 - 0.45 * math.exp(-5.5 * t) * math.cos(11 * t)
+    # 苹果式弹簧（apple-motion 三弹簧，mass=1）：真实物理积分，不是缓动曲线。
+    # 字缩放/位移走 snappy（ζ0.85，微过冲），透明度走 smooth（ζ1.0，无过冲）。
+    def spring_series(k, c, x0, target, times):
+        x, v, out, prev = x0, 0.0, [], 0.0
+        for t in times:
+            steps = max(1, int((t - prev) * 480))
+            dt = (t - prev) / steps if t > prev else 0
+            for _ in range(steps):
+                v += (-k * (x - target) - c * v) * dt
+                x += v * dt
+            out.append(x)
+            prev = t
+        return out
+
+    n = int(duration * fps)
+    times = [i / fps for i in range(n)]
+    scales = spring_series(157.91, 21.36, 0.86, 1.0, times)   # snappy
+    alphas = spring_series(157.9, 25.13, 0.0, 1.0, times)     # smooth
+    yoffs = spring_series(157.91, 21.36, side * 0.018, 0.0, times)
+    rots = spring_series(157.91, 21.36, -1.2, 0.0, times)
+
+    # 字层放进整幅透明层，用仿射变换做亚像素缩放/位移/旋转，避免逐帧
+    # resize + 整数粘贴的机械抖动；2x 超采样后缩小，边缘平滑。
+    overlay = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    overlay.paste(layer, (int(cx - layer.size[0] / 2),
+                          int(cy - layer.size[1] / 2)), mask=layer.split()[-1])
+    overlay2 = overlay
+
+    def frame(i):
+        s = scales[i]
+        a = max(0.0, min(1.0, alphas[i]))
+        # 逆映射：以 (cx,cy) 为中心缩放 s、纵移 yoffs、旋转 rots 度
+        import math
+        th = math.radians(rots[i])
+        cos_t, sin_t = math.cos(th) / s, math.sin(th) / s
+        # 输出坐标 (x,y) -> 源坐标（2x 层）：先平移回中心，再逆旋转缩放
+        cx2, cy2 = cx, cy
+        yo = yoffs[i]
+        m = (cos_t, sin_t, cx2 - cos_t * cx2 - sin_t * (cy2 + yo),
+             -sin_t, cos_t, cy2 + sin_t * cx2 - cos_t * (cy2 + yo))
+        warped = overlay2.transform((side, side), Image.AFFINE, m,
+                                    resample=Image.BICUBIC)
+        if a < 1.0:
+            alpha = warped.split()[-1].point(lambda v: int(v * a))
+            warped.putalpha(alpha)
         im = base.copy()
-        lw = max(1, int(layer.size[0] * s))
-        lh = max(1, int(layer.size[1] * s))
-        scaled = layer.resize((lw, lh), Image.LANCZOS)
-        im.paste(scaled, (int(cx - lw / 2), int(cy - lh / 2)),
-                 mask=scaled.split()[-1])
+        im.paste(warped, (0, 0), mask=warped.split()[-1])
         return im
 
     n = int(duration * fps)
-    frames = [frame(i / fps) for i in range(n)]
+    unique = min(n, int(1.3 * fps))  # 弹簧约 0.85s 落定，之后静帧复用
+    frames = [frame(i) for i in range(unique)]
+    frames += [frames[-1]] * (n - unique)
     outputs = {}
     if anim == "gif":
         path = out_base + ".gif"
@@ -416,12 +499,73 @@ def render_live(photo, word, out_base, anim="live", duration=2.0, fps=30,
 
 
 
+def overlay_live(mov_in, word, out_base, to_video=False, **opts):
+    """实况照片输入：字静止锚定、照片本身在动（案例效果）。
+    输出实况配对（JPG+MOV）或转成视频（MP4）。保留原视频运动与声音。"""
+    import io
+    import json as _json
+    import subprocess
+    import tempfile
+    import uuid as uuid_mod
+    probe = subprocess.run(
+        ["ffprobe", "-v", "quiet", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height,r_frame_rate,duration",
+         "-show_entries", "format_tags=com.apple.quicktime.content.identifier",
+         "-of", "json", mov_in], capture_output=True, text=True)
+    info = _json.loads(probe.stdout)
+    stream = info["streams"][0]
+    vw, vh = stream["width"], stream["height"]
+    uid = (info.get("format", {}).get("tags", {})
+           .get("com.apple.quicktime.content.identifier")
+           or str(uuid_mod.uuid4()).upper())
+    with tempfile.TemporaryDirectory() as tmp:
+        key = f"{tmp}/key.jpg"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", mov_in,
+                        "-vf", "thumbnail", "-frames:v", "1", key], check=True)
+        result = render_one(key, word, out=f"{tmp}/still.jpg",
+                            _parts=True, **opts)
+        _base, layer, cx, cy = result.pop("_parts")
+        # 字层按短边缩放，锚定到原画幅的相对位置
+        side = min(vw, vh)
+        scale = side / _base.size[0]
+        layer = layer.resize((int(layer.size[0] * scale),
+                              int(layer.size[1] * scale)), Image.LANCZOS)
+        overlay = Image.new("RGBA", (vw, vh), (0, 0, 0, 0))
+        overlay.paste(layer, (int(opts.get("x", 0.5) * vw - layer.size[0] / 2),
+                              int(opts.get("y", 0.52) * vh - layer.size[1] / 2)),
+                      mask=layer.split()[-1])
+        overlay_path = f"{tmp}/overlay.png"
+        overlay.save(overlay_path)
+        ext = "mp4" if to_video else "mov"
+        out_video = f"{out_base}.{ext}"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", mov_in, "-i", overlay_path,
+               "-filter_complex", "[0:v][1:v]overlay=0:0",
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+               "-c:a", "copy"]
+        if not to_video:
+            cmd += ["-movflags", "use_metadata_tags", "-metadata",
+                    f"com.apple.quicktime.content.identifier={uid}"]
+        cmd.append(out_video)
+        subprocess.run(cmd, check=True)
+        outputs = {ext: out_video, "content_id": uid}
+        if not to_video:
+            still = Image.open(key).convert("RGB")
+            still.paste(overlay, (0, 0), mask=overlay.split()[-1])
+            buf = io.BytesIO()
+            still.save(buf, "JPEG", quality=92)
+            with open(out_base + ".jpg", "wb") as f:
+                f.write(_jpeg_with_content_id(buf.getvalue(), uid))
+            outputs["jpg"] = out_base + ".jpg"
+        return {**result, **outputs}
+
+
+
 def render_one(photo, word, out=None, scene="", lang="", color="auto",
                avoid=(), font="auto", weight="bold", font_file=None,
                font_family=None, x=0.5, y=0.52, size=0.16,
                crop_x=0.5, crop_y=0.5, explain=False, max_size=2048,
                stretch_x=1.0, stretch_y=1.0, outline=False, rotate=0.0,
-               warp="none", warp_strength=1.0, _parts=False):
+               warp="none", warp_strength=1.0, palette="neon", _parts=False):
     """渲染一张，返回结果 dict（供 CLI / --json / --batch 共用）。"""
     word = word.strip().rstrip("。．.!！?？…")
     if not word or " " in word or len(word) > 14:
@@ -449,14 +593,19 @@ def render_one(photo, word, out=None, scene="", lang="", color="auto",
     # 颜色
     if color == "auto":
         avoid_names = [ALIASES.get(a.strip(), a.strip()) for a in avoid if a.strip()]
-        color_name, hexval = auto_color(im, x, y, avoid_names, explain)
+        color_name, hexval = auto_color(im, x, y, avoid_names, explain, palette)
     elif color.startswith("#"):
         color_name, hexval = color, color
     else:
         color_name = ALIASES.get(color, color)
-        if color_name not in PALETTE:
-            raise ValueError(f"未知颜色 {color}，可用：auto/品红/红/黄/绿/青/蓝/#RRGGBB")
-        hexval = PALETTE[color_name][0]
+        if color_name in PALETTE:
+            hexval = PALETTE[color_name][0]
+        elif color_name in PANTONE:
+            hexval = PANTONE[color_name]
+        elif color_name in CLASSIC:
+            hexval = CLASSIC[color_name]
+        else:
+            raise ValueError(f"未知颜色 {color}，可用：auto/霓虹六色/潘通年度色名/经典色名/#RRGGBB")
     rgb = hex_to_rgb(hexval)
 
     # 字体风格：auto 按场景定衬线/无衬线；kai/rounded/mono 为可选风格档
@@ -587,9 +736,14 @@ def main():
     ap.add_argument("--outline", action="store_true",
                     help="空心描边字，照片从字里透出来")
     ap.add_argument("--rotate", type=float, default=0.0, help="字旋转角度（度）")
+    ap.add_argument("--palette", choices=["neon","pantone","classic"],
+                    default="neon",
+                    help="配色体系：neon 霓虹对撞（默认）/ pantone 潘通历年年度色 / classic 历史经典色")
     ap.add_argument("--warp", choices=["none","wave","bulge","pinch","twist"],
                     default="none", help="扭曲：wave 波浪/bulge 膨胀/pinch 收缩/twist 旋扭")
     ap.add_argument("--warp-strength", type=float, default=1.0, help="扭曲强度")
+    ap.add_argument("--to-video", action="store_true",
+                    help="实况照片转视频（输入为 MOV 时，输出带字的 MP4）")
     ap.add_argument("--live", action="store_true",
                     help="输出 Live Photo 配对（JPG+MOV，字弹簧弹入）")
     ap.add_argument("--anim", choices=["gif","mp4","webp"],
@@ -629,7 +783,7 @@ def main():
             opts = {k: item[k] for k in
                     ("scene", "lang", "color", "font", "weight", "font_file",
                      "font_family", "x", "y", "size", "crop_x", "crop_y", "max_size",
-                     "stretch_x", "stretch_y", "outline", "rotate")
+                     "stretch_x", "stretch_y", "outline", "rotate", "palette", "warp", "warp_strength")
                     if k in item}
             if opts.get("color", "auto") == "auto" and recent:
                 opts["avoid"] = recent[-2:]
@@ -656,6 +810,20 @@ def main():
 
     if not args.photo or not args.word:
         ap.error("需要 photo 和 word，或用 --batch / --list-fonts")
+    if args.photo and args.photo.lower().endswith((".mov", ".mp4")):
+        out_base = (args.out or args.word).rsplit(".", 1)[0]
+        result = overlay_live(
+            args.photo, args.word, out_base, to_video=args.to_video,
+            scene=args.scene, lang=args.lang, color=args.color,
+            font=args.font, weight=args.weight, font_file=args.font_file,
+            font_family=args.font_family, x=args.x, y=args.y, size=args.size,
+            crop_x=args.crop_x, crop_y=args.crop_y,
+            stretch_x=args.stretch_x, stretch_y=args.stretch_y,
+            outline=args.outline, rotate=args.rotate,
+            warp=args.warp, warp_strength=args.warp_strength,
+            palette=args.palette)
+        print(result)
+        return
     if args.live or args.anim:
         out_base = (args.out or args.word).rsplit(".", 1)[0]
         result = render_live(
@@ -667,7 +835,8 @@ def main():
             crop_x=args.crop_x, crop_y=args.crop_y,
             stretch_x=args.stretch_x, stretch_y=args.stretch_y,
             outline=args.outline, rotate=args.rotate,
-            warp=args.warp, warp_strength=args.warp_strength)
+            warp=args.warp, warp_strength=args.warp_strength,
+            palette=args.palette)
         print(result)
         return
     try:
@@ -680,7 +849,8 @@ def main():
             crop_x=args.crop_x, crop_y=args.crop_y, explain=args.explain,
             max_size=args.max_size or 10**9, stretch_x=args.stretch_x,
             stretch_y=args.stretch_y, outline=args.outline, rotate=args.rotate,
-            warp=args.warp, warp_strength=args.warp_strength)
+            warp=args.warp, warp_strength=args.warp_strength,
+            palette=args.palette)
     except ValueError as e:
         sys.exit(str(e))
     if args.json:
