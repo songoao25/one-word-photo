@@ -364,16 +364,102 @@ def warp_layer(layer, mode, strength=1.0):
 
 
 def _apple_makernote(uuid_str):
-    """构造 Apple MakerNote，内含 ContentIdentifier（tag 0x0011）。"""
+    """Apple MakerNote（与真机结构一致）：'Apple iOS\\0'+0x0001+'MM'+IFD+UUID，
+    tag 0x0011 = ContentIdentifier，值偏移相对 MakerNote 起点（0x20）。"""
     import struct
     uid = uuid_str.encode() + b"\x00"
-    # MakerNote 内嵌 TIFF（大端）：头 8 + IFD(2+12+4) + UUID 数据
-    header = b"Apple iOS\x00\x00\x01" + b"MM\x00*\x00\x00\x00\x08"
+    header = b"Apple iOS\x00" + struct.pack(">H", 1) + b"MM"
     ifd = struct.pack(">H", 1)
-    ifd += struct.pack(">HHI", 0x0011, 2, len(uid))  # ASCII
-    ifd += struct.pack(">I", 8 + 2 + 12 + 4)         # 数据偏移（相对 TIFF 头）
-    ifd += struct.pack(">I", 0)                      # 下一 IFD
+    ifd += struct.pack(">HHI", 0x0011, 2, len(uid))
+    ifd += struct.pack(">I", 0x20)
+    ifd += struct.pack(">I", 0)
     return header + ifd + uid
+
+
+def _box(box_type, payload):
+    import struct
+    return struct.pack(">I", len(payload) + 8) + box_type + payload
+
+
+def patch_mov_meta(path, uid):
+    """把 Live Photo 元数据写进 moov/meta（mdta），不是 ffmpeg 的 moov/udta/meta
+    ——后者 AVFoundation 不读、配对会静默失败（已实证的坑）。"""
+    import struct
+    data = open(path, "rb").read()
+
+    def boxes(buf, start, end):
+        pos = start
+        while pos + 8 <= end:
+            size = struct.unpack(">I", buf[pos:pos + 4])[0]
+            btype = buf[pos + 4:pos + 8]
+            if size == 1:
+                size = struct.unpack(">Q", buf[pos + 8:pos + 16])[0]
+            elif size == 0:
+                size = end - pos
+            yield pos, size, btype
+            pos += size
+
+    moov = next((p, sz) for p, sz, t in boxes(data, 0, len(data)) if t == b"moov")
+    moov_pos, moov_size = moov
+    # 构造 meta 盒
+    hdlr = _box(b"hdlr", struct.pack(">I", 0) + struct.pack(">I", 0)
+                + b"mdta" + b"\x00" * 12 + b"\x00")
+    key_names = [b"com.android.version",
+                 b"com.apple.quicktime.content.identifier",
+                 b"com.apple.quicktime.live-photo.auto",
+                 b"com.apple.quicktime.full-frame-rate-playback-intent"]
+    keys_payload = struct.pack(">II", 0, len(key_names))
+    for name in key_names:
+        keys_payload += _box(b"mdta", name)
+    keys = _box(b"keys", keys_payload)
+
+    def data_box(type_id, value):
+        return _box(b"data", struct.pack(">II", type_id, 0) + value)
+
+    values = [data_box(1, b"16"), data_box(1, uid.encode()),
+              data_box(21, b"\x01"), data_box(21, struct.pack(">q", 1))]
+    ilst_payload = b""
+    for i, val in enumerate(values, 1):
+        ilst_payload += _box(struct.pack(">I", i), val)
+    meta = _box(b"meta", hdlr + keys + _box(b"ilst", ilst_payload))
+
+    # 替换 moov 内已有 meta，或追加到 moov 末尾
+    children = list(boxes(data, moov_pos + 8, moov_pos + moov_size))
+    existing = [c for c in children if c[2] == b"meta"]
+    if existing:
+        p, sz, _ = existing[0]
+        new_data = data[:p] + meta + data[p + sz:]
+        delta = len(meta) - sz
+    else:
+        insert_at = moov_pos + moov_size
+        new_data = data[:insert_at] + meta + data[insert_at:]
+        delta = len(meta)
+    # 更新 moov 大小
+    new_data = (new_data[:moov_pos]
+                + struct.pack(">I", moov_size + delta)
+                + new_data[moov_pos + 4:])
+    # moov 在 mdat 之前时，chunk 偏移需平移
+    mdat = next((p for p, sz, t in boxes(data, 0, len(data)) if t == b"mdat"), None)
+    if mdat is not None and moov_pos < mdat and delta:
+        buf = bytearray(new_data)
+        for p, sz, t in boxes(bytes(buf), moov_pos + 8, moov_pos + moov_size + delta):
+            pass
+        # 递归找 stco/co64 并平移
+        def walk(start, end):
+            for p, sz, t in boxes(bytes(buf), start, end):
+                if t in (b"stco", b"co64"):
+                    count = struct.unpack(">I", buf[p + 12:p + 16])[0]
+                    fmt, step = (">I", 4) if t == b"stco" else (">Q", 8)
+                    for i in range(count):
+                        off_pos = p + 16 + i * step
+                        val = struct.unpack(fmt, buf[off_pos:off_pos + step])[0]
+                        struct.pack_into(fmt, buf, off_pos, val + delta)
+                elif t in (b"trak", b"mdia", b"minf", b"stbl", b"edts", b"dinf"):
+                    walk(p + 8, p + sz)
+        walk(moov_pos + 8, moov_pos + moov_size + delta)
+        new_data = bytes(buf)
+    with open(path, "wb") as f:
+        f.write(new_data)
 
 
 def _jpeg_with_content_id(jpeg_bytes, uuid_str):
@@ -476,8 +562,7 @@ def render_live(photo, word, out_base, anim="live", duration=2.4, fps=60,
            "-s", f"{side}x{side}", "-r", str(fps), "-i", "-",
            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18"]
     if anim == "live":
-        cmd += ["-movflags", "use_metadata_tags", "-metadata",
-                f"com.apple.quicktime.content.identifier={uid}"]
+        pass  # meta 盒在编码后由 patch_mov_meta 写入 moov/meta
     cmd.append(path)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -486,6 +571,8 @@ def render_live(photo, word, out_base, anim="live", duration=2.4, fps=60,
     proc.stdin.close()
     if proc.wait() != 0:
         raise RuntimeError("ffmpeg 编码失败")
+    if anim == "live":
+        patch_mov_meta(path, uid)
     outputs[ext] = path
     if anim == "live":
         # 静帧 JPG 注入同一 ContentIdentifier，与 MOV 配对
@@ -543,10 +630,11 @@ def overlay_live(mov_in, word, out_base, to_video=False, **opts):
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
                "-c:a", "copy"]
         if not to_video:
-            cmd += ["-movflags", "use_metadata_tags", "-metadata",
-                    f"com.apple.quicktime.content.identifier={uid}"]
+            pass
         cmd.append(out_video)
         subprocess.run(cmd, check=True)
+        if not to_video:
+            patch_mov_meta(out_video, uid)
         outputs = {ext: out_video, "content_id": uid}
         if not to_video:
             still = Image.open(key).convert("RGB")
@@ -829,6 +917,7 @@ def main():
         result = render_live(
             args.photo, args.word, out_base,
             anim="live" if args.live else args.anim,
+            fps=30 if args.live else 60,
             scene=args.scene, lang=args.lang, color=args.color,
             font=args.font, weight=args.weight, font_file=args.font_file,
             font_family=args.font_family, x=args.x, y=args.y, size=args.size,
