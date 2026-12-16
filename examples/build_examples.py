@@ -31,15 +31,32 @@ EXAMPLES = [
 ]
 
 
-def main():
+# 多语言示例：同一批公开底图，十种语言/文字系统各一张
+# (picsum id, 词, scene, 语言)
+MULTILINGUAL = [
+    (164, "Stadt", "architecture", "德语（拉丁，名词大写）"),
+    (180, "máquina", "tech", "西班牙语（拉丁带重音符）"),
+    (211, "قارب", "old", "阿拉伯语（RTL，连写整形）"),
+    (429, "ผลไม้", "food", "泰语（声调符号整形）"),
+    (659, "개", "animal", "韩语（谚文）"),
+    (1016, "पहाड़", "nature", "印地语（天城文合字）"),
+    (1024, "птица", "animal", "俄语（西里尔）"),
+    (1050, "mer", "nature", "法语（拉丁短词放大）"),
+    (1067, "町", "architecture", "日语（汉字）"),
+    (1060, "drink", "drink", "英语（拉丁）"),
+]
+
+
+def build(items, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
     recent = []
-    for i, (pid, char, scene, _note) in enumerate(EXAMPLES, 1):
+    for i, (pid, word, scene, _note) in enumerate(items, 1):
         src = os.path.join(SRC, f"{pid}.jpg")
         if not os.path.exists(src):
             urllib.request.urlretrieve(
                 f"https://picsum.photos/id/{pid}/1000/1000", src)
-        out = os.path.join(HERE, f"{i:02d}-{char}.jpg")
-        cmd = [sys.executable, os.path.join(ROOT, "render.py"), src, char,
+        out = os.path.join(out_dir, f"{i:02d}-{word}.jpg")
+        cmd = [sys.executable, os.path.join(ROOT, "render.py"), src, word,
                "--scene", scene, "--out", out]
         if recent:
             cmd += ["--avoid", ",".join(recent[-2:])]
@@ -48,6 +65,11 @@ def main():
         m = re.search(r"颜色=(\S+)", result.stdout)
         if m:
             recent.append(m.group(1))
+
+
+def main():
+    build(EXAMPLES, HERE)
+    build(MULTILINGUAL, os.path.join(HERE, "multilingual"))
 
 
 if __name__ == "__main__":

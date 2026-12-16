@@ -1,9 +1,10 @@
 # one-word-photo「一字。」
 
-一张没修过的日常照片，正中央压一个巨大的霓虹色汉字，后面跟一个小小的「。」
+一张没修过的日常照片，正中央压一个巨大的霓虹色词，后面跟一个小小的「。」
 
-草。楼。食。犬。——字说的是人人看得见的东西，信息量为零，却被放大居中、
-用宣言的姿态说出来。内容越废，形式越认真，落差就是风格。
+草。楼。食。犬。dog。Stadt。قارب。पहाड़。——词说的是人人看得见的东西，
+信息量为零，却被放大居中、用宣言的姿态说出来。内容越废，形式越认真，
+落差就是风格。**支持所有语言**：一个类目名词 + 圆环句号，任何文字系统都成立。
 
 这是一个 **Agent Skill + 渲染脚本**：Skill（`SKILL.md`）负责审美决策——
 自动配什么字、衬线还是无衬线；脚本（`render.py`）负责自适应配色和落版——
@@ -26,17 +27,40 @@
 笔记本电脑→**机**，手冲咖啡→**饮**。字体示例：山水/建筑/旧物走衬线（粗宋体，
 碑刻感），食物/活物/科技走无衬线（粗黑体，标签感），一组里衬线占 1/4–1/3。
 
+### 多语言示例
+
+同一批底图，十种语言/文字系统：德语、西班牙语、阿拉伯语（RTL）、泰语、
+韩语、印地语（天城文）、俄语（西里尔）、法语、日语、英语。
+自动识别文字系统选字体，复杂文字整形（阿拉伯连写、天城文合字、泰文声调），
+RTL 圆环自动落句尾侧，词长自适应缩放。
+
+| | | | | |
+|---|---|---|---|---|
+| ![Stadt](examples/multilingual/01-Stadt.jpg) | ![máquina](examples/multilingual/02-máquina.jpg) | ![قارب](examples/multilingual/03-قارب.jpg) | ![ผลไม้](examples/multilingual/04-ผลไม้.jpg) | ![개](examples/multilingual/05-개.jpg) |
+| Stadt。德语·衬线 | máquina。西语 | قارب。阿拉伯语·RTL | ผลไม้。泰语 | 개。韩语 |
+| ![पहाड़](examples/multilingual/06-पहाड़.jpg) | ![птица](examples/multilingual/07-птица.jpg) | ![mer](examples/multilingual/08-mer.jpg) | ![町](examples/multilingual/09-町.jpg) | ![drink](examples/multilingual/10-drink.jpg) |
+| पहाड़。印地语·衬线 | птица。俄语 | mer。法语·衬线 | 町。日语·衬线 | drink。英语 |
+
+各语言选词规则（去冠词、类目名、母语文字不转写、德语名词大写其余小写）
+与 23 种语言核心类目词表见 [SKILL.md](SKILL.md) 多语言一节。
+
 ## 用法
 
 依赖：Python 3 + Pillow，一个粗体中文字体（脚本自动找系统字体：
 Linux Noto CJK / macOS 苹方·宋体 / Windows 微软雅黑·宋体）。
 
 ```bash
-pip install Pillow
+pip install Pillow   # 复杂文字整形需 Pillow 带 libraqm（官方 wheel 默认带）
 
-# 单张：选字看 SKILL.md 决策树，颜色默认自适应
+# 单张：选词看 SKILL.md 决策树，颜色默认自适应
 python3 render.py photo.jpg 犬 --scene animal --out 犬.jpg
 python3 render.py photo.jpg 山 --scene nature --out 山.jpg
+
+# 任何语言：自动识别文字系统、选字体、整形、RTL 排版
+python3 render.py photo.jpg dog --scene animal
+python3 render.py photo.jpg Stadt --scene architecture
+python3 render.py photo.jpg قارب --scene old
+python3 render.py photo.jpg पहाड़ --scene nature
 
 # 指定字体 / 颜色
 python3 render.py photo.jpg 楼 --font serif --color 绿

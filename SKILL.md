@@ -1,6 +1,6 @@
 ---
 name: one-word-photo
-description: 「一字。」照片体——日常随手拍正中压一个霓虹色单字加句号，如「草。」「楼。」「食。」「犬。」。用户发照片要做成这种风格、或要批量给一组照片自动配字打标签时使用。含自动选字、选字体（衬线/无衬线）、自适应配色的审美决策规则。
+description: 「一字。」照片体（多语言）——日常随手拍正中压一个霓虹色词加句号，如「草。」「楼。」「犬。」「dog。」「Stadt。」「قارب。」。支持所有语言/文字系统。用户发照片要做成这种风格、或要批量给一组照片自动配字打标签时使用。含自动选词、选字体（衬线/无衬线）、自适应配色的审美决策规则与各语言选词表。
 ---
 
 # 一字。照片体
@@ -113,6 +113,67 @@ Agent 只在两种情况干预颜色：①批量成组时用 `--avoid 上一张�
 - 不遮主体要害：人脸/动物眼睛不许被字盖住，必要时字中心上下挪 5%–8%，
   不许挪到边角去「让版」。
 - 照片不修：不调色、不去杂物、不加暗角。唯一允许的加工是裁方。
+
+## 多语言：任何语言都是「一个词。」
+
+风格的核不依赖中文：**一个类目名词 + 圆环句号**，在任何语言里都成立。
+中文是单字，拼音文字是一个词（dog、Stadt、máquina），谚文/假名可一至
+数字。规则平移如下：
+
+- **用母语文字，不用转写**：阿拉伯语用 قارب 不用 qārib，俄语用 птица
+  不用 ptitsa，泰语用 ผลไม้ 不用 phonlamai。转写是给外国人看的，
+  废话感要求它像本地字典词条。
+- **去冠词**：the/el/la/le/der/die/das/ال 全部去掉，只留名词本体。
+  德语名词按语法首字母大写（Stadt、Hund、Vogel），其他拉丁语系
+  一律小写（dog、mer、máquina）——大写全词是海报腔，禁用。
+- **类目名优先于具体名**，各语言同理：鹰→鸟 bird/Vogel/птица/鳥，
+  柴犬→犬 dog/Hund/개。书面/类目词优先于口语词。
+- **词长自适应**：脚本自动缩放，短词（mer、개）放大、长词（máquina、
+  ผลไม้）缩小到版心内（词宽上限 46% 画面），视觉重量恒定。
+  词太长（>10 字母）时换更短的类目词，不许硬缩成小字。
+- **圆环句号全球统一**，不换成本地句号：它是品牌记号。RTL 语言
+  （阿拉伯语、希伯来语、波斯语、乌尔都语）圆环自动落在词的左侧
+  （句尾侧），脚本处理，Agent 不用管。
+- **衬线/无衬线按文字系统映射**：拉丁/西里尔/希腊 = Serif/Sans；
+  阿拉伯语 = Naskh 体（衬线位）/ Kufi 体（无衬线位）；天城文/孟加拉/
+  泰文/亚美尼亚/格鲁吉亚等 = 对应 Noto Serif/Sans；汉字/假名/谚文 =
+  宋体/黑体。场景规则不变：山水建筑旧物走衬线位，日常活物科技走无衬线位。
+- **复杂文字整形**由脚本的 libraqm 处理（阿拉伯连写、天城文合字、
+  泰文声调符号、希伯来语序），Agent 只需传正确拼写的词。
+
+### 各语言核心类目词表
+
+选词时先查表，表外类目按同原则类推（类目名、去冠词、母语文字）。
+列顺序：犬 猫 鸟 鱼 食 饮 山 海 城 船 车 书 花 木
+
+- 英语 en: dog cat bird fish food drink mountain sea city boat car book flower tree
+- 日语 ja: 犬 猫 鳥 魚 食 飲料 山 海 町 船 車 本 花 木
+- 韩语 ko: 개 고양이 새 물고기 음식 음료 산 바다 도시 배 차 책 꽃 나무
+- 西班牙语 es: perro gato pájaro pez comida bebida montaña mar ciudad barco coche libro flor árbol
+- 法语 fr: chien chat oiseau poisson nourriture boisson montagne mer ville bateau voiture livre fleur arbre
+- 德语 de: Hund Katze Vogel Fisch Essen Getränk Berg Meer Stadt Boot Auto Buch Blume Baum
+- 葡萄牙语 pt: cão gato pássaro peixe comida bebida montanha mar cidade barco carro livro flor árvore
+- 意大利语 it: cane gatto uccello pesce cibo bevanda montagna mare città barca auto libro fiore albero
+- 俄语 ru: собака кошка птица рыба еда напиток гора море город лодка машина книга цветок дерево
+- 乌克兰语 uk: собака кіт птах риба їжа напій гора море місто човен машина книга квітка дерево
+- 阿拉伯语 ar: كلب قطة طائر سمكة طعام شراب جبل بحر مدينة قارب سيارة كتاب زهرة شجرة
+- 波斯语 fa: سگ گربه پرنده ماهی غذا نوشیدنی کوه دریا شهر قایق ماشین کتاب گل درخت
+- 乌尔都语 ur: کتا بلی پرندہ مچھلی کھانا مشروب پہاڑ سمندر شہر کشتی گاڑی کتاب پھول درخت
+- 印地语 hi: कुत्ता बिल्ली पक्षी मछली खाना पेय पहाड़ समुद्र शहर नाव गाड़ी किताब फूल पेड़
+- 孟加拉语 bn: কুকুর বিড়াল পাখি মাছ খাবার পানীয় পাহাড় সমুদ্র শহর নৌকা গাড়ি বই ফুল গাছ
+- 泰语 th: หมา แมว นก ปลา อาหาร เครื่องดื่ม ภูเขา ทะเล เมือง เรือ รถ หนังสือ ดอกไม้ ต้นไม้
+- 越南语 vi: chó mèo chim cá ăn uống núi biển phố thuyền xe sách hoa cây
+- 印尼语 id: anjing kucing burung ikan makanan minuman gunung laut kota perahu mobil buku bunga pohon
+- 土耳其语 tr: köpek kedi kuş balık yemek içecek dağ deniz şehir tekne araba kitap çiçek ağaç
+- 波兰语 pl: pies kot ptak ryba jedzenie napój góra morze miasto łódź samochód książka kwiat drzewo
+- 荷兰语 nl: hond kat vogel vis eten drank berg zee stad boot auto boek bloem boom
+- 瑞典语 sv: hund katt fågel fisk mat dryck berg hav stad båt bil bok blomma träd
+- 希腊语 el: σκύλος γάτα πουλί ψάρι φαγητό ποτό βουνό θάλασσα πόλη βάρκα αυτοκίνητο βιβλίο λουλούδι δέντρο
+- 希伯来语 he: כלב חתול ציפור דג אוכל שתייה הר ים עיר סירה מכונית ספר פרח עץ
+
+用户指定语言时全组统一该语言；未指定时默认中文；做多语言展示组时
+一张一语言、文字系统尽量不重样（拉丁/西里尔/阿拉伯/天城文/泰文/
+谚文/汉字轮换），颜色与衬线规则不变。
 
 ## 工作流
 

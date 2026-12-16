@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
-"""one-word-photo「一字。」照片体渲染器。
+"""one-word-photo「一字。」照片体渲染器（多语言）。
 
-一张日常照片，正中压一个霓虹单字 + 空心圆环句号，如「草。」「楼。」「犬。」。
+一张日常照片，正中压一个霓虹词 + 空心圆环句号：草。楼。犬。dog。Stadt。
+قارب。पहाड़。개。——任何语言都一样：一个类目名词，郑重其事地说一句废话。
 
 用法:
-    python3 render.py photo.jpg 犬            # 颜色自适应（默认）
-    python3 render.py photo.jpg 山 --scene nature   # 字体按场景自动选
-    python3 render.py photo.jpg 楼 --font serif --color 绿
-    python3 render.py photo.jpg 食 --avoid 青,绿     # 批量时避开上一张的颜色
+    python3 render.py photo.jpg 犬                 # 中文单字，颜色自适应
+    python3 render.py photo.jpg dog --scene animal # 英文一个词
+    python3 render.py photo.jpg Stadt --scene architecture  # 德语，衬线
+    python3 render.py photo.jpg قارب --scene old   # 阿拉伯语，RTL 自动排版
+    python3 render.py photo.jpg 山 --font serif --color 绿
+    python3 render.py photo.jpg 食 --avoid 青,绿    # 批量时避开上一张的颜色
 
-分工：选哪个字、衬线还是无衬线，是语义审美判断，由调用方（人或 Agent）
-按 SKILL.md 的决策规则决定；颜色由本脚本按「与画面对撞」算法自动选，
-保证可读且不与画面和谐——和谐了，这张图就死了。
+多语言支持：自动识别文字系统（汉字/假名/谚文/拉丁/西里尔/希腊/阿拉伯/
+希伯来/天城文/孟加拉/泰米尔/泰文/亚美尼亚/格鲁吉亚等全部 Unicode 常用
+文字），按文字系统选对应 Noto 粗体（衬线/无衬线两档），复杂文字靠
+libraqm 整形（阿拉伯连写、天城文合字、泰文声调符号），RTL 语言圆环
+自动落在词的左侧（句尾侧）。词长自适应缩放：单字占 16%，长词等比缩小
+到版心内，不许溢出、不许小成水印。
+
+分工：选哪个词、衬线还是无衬线，是语义审美判断，由调用方（人或 Agent）
+按 SKILL.md 的决策规则（含各语言选词表）决定；颜色由本脚本按「与画面
+对撞」算法自动选，保证可读且不与画面和谐——和谐了，这张图就死了。
 """
 import argparse
 import colorsys
@@ -37,33 +47,87 @@ SERIF_SCENES = {"nature", "architecture", "old", "landscape", "city-old"}
 SANS_SCENES = {"food", "animal", "tech", "street", "modern", "object",
                "people", "drink", "city"}
 
-FONT_CANDIDATES = {
-    "sans": [
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",      # Linux
-        "/System/Library/Fonts/PingFang.ttc",                        # macOS
-        "/System/Library/Fonts/STHeiti Medium.ttc",                  # macOS
-        "C:/Windows/Fonts/msyhbd.ttc",                               # Windows 微软雅黑粗
-        "C:/Windows/Fonts/simhei.ttf",                               # Windows 黑体
-    ],
-    "serif": [
-        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",     # Linux
-        "/System/Library/Fonts/Supplemental/Songti.ttc",             # macOS 宋体
-        "/System/Library/Fonts/STSong.ttf",                          # macOS
-        "C:/Windows/Fonts/simsun.ttc",                               # Windows 宋体
-    ],
-}
+# 文字系统识别：(名称, Unicode 区间, Noto 字体后缀, 是否 RTL)
+SCRIPTS = [
+    ("Han", [(0x4E00, 0x9FFF), (0x3400, 0x4DBF)], "CJK", False),
+    ("Hiragana", [(0x3040, 0x309F)], "CJK", False),
+    ("Katakana", [(0x30A0, 0x30FF)], "CJK", False),
+    ("Hangul", [(0xAC00, 0xD7AF), (0x1100, 0x11FF)], "CJK", False),
+    ("Arabic", [(0x0600, 0x06FF), (0x0750, 0x077F), (0xFB50, 0xFDFF)], "Arabic", True),
+    ("Hebrew", [(0x0590, 0x05FF)], "Hebrew", True),
+    ("Devanagari", [(0x0900, 0x097F)], "Devanagari", False),
+    ("Bengali", [(0x0980, 0x09FF)], "Bengali", False),
+    ("Tamil", [(0x0B80, 0x0BFF)], "Tamil", False),
+    ("Telugu", [(0x0C00, 0x0C7F)], "Telugu", False),
+    ("Kannada", [(0x0C80, 0x0CFF)], "Kannada", False),
+    ("Malayalam", [(0x0D00, 0x0D7F)], "Malayalam", False),
+    ("Gujarati", [(0x0A80, 0x0AFF)], "Gujarati", False),
+    ("Gurmukhi", [(0x0A00, 0x0A7F)], "Gurmukhi", False),
+    ("Thai", [(0x0E00, 0x0E7F)], "Thai", False),
+    ("Lao", [(0x0E80, 0x0EFF)], "Lao", False),
+    ("Khmer", [(0x1780, 0x17FF)], "Khmer", False),
+    ("Myanmar", [(0x1000, 0x109F)], "Myanmar", False),
+    ("Armenian", [(0x0530, 0x058F)], "Armenian", False),
+    ("Georgian", [(0x10A0, 0x10FF)], "Georgian", False),
+    ("Ethiopic", [(0x1200, 0x137F)], "Ethiopic", False),
+    ("Mongolian", [(0x1800, 0x18AF)], "Mongolian", False),
+    ("Tibetan", [(0x0F00, 0x0FFF)], "Tibetan", False),
+    ("Sinhala", [(0x0D80, 0x0DFF)], "Sinhala", False),
+    ("Greek", [(0x0370, 0x03FF)], "", False),
+    ("Cyrillic", [(0x0400, 0x04FF)], "", False),
+    ("Latin", [(0x0041, 0x024F), (0x1E00, 0x1EFF)], "", False),
+]
 
 
-def find_font(kind, size):
-    for path in FONT_CANDIDATES[kind]:
+def detect_script(word):
+    for ch in word:
+        cp = ord(ch)
+        for name, ranges, suffix, rtl in SCRIPTS:
+            if any(lo <= cp <= hi for lo, hi in ranges):
+                return name, suffix, rtl
+    return "Latin", "", False
+
+
+def font_candidates(kind, suffix):
+    """按文字系统生成字体候选：Linux Noto 优先，macOS/Windows 系统字体兜底。"""
+    family = "NotoSans" if kind == "sans" else "NotoSerif"
+    paths = []
+    if suffix == "CJK":
+        paths += [f"/usr/share/fonts/opentype/noto/{family}CJK-Bold.ttc",
+                  f"/usr/share/fonts/truetype/noto/{family}CJK-Bold.ttc"]
+    elif suffix:
+        paths += [f"/usr/share/fonts/truetype/noto/{family}{suffix}-Bold.ttf",
+                  f"/usr/share/fonts/opentype/noto/{family}{suffix}-Bold.ttf"]
+        if suffix == "Arabic" and kind == "serif":
+            # 阿拉伯语的「衬线位」是 Naskh 体（碑刻感），Kufi 是几何无衬线位
+            paths.insert(0, "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf")
+        if suffix == "Arabic" and kind == "sans":
+            paths.insert(0, "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf")
+    else:  # 拉丁/西里尔/希腊：Noto Sans/Serif 本体即覆盖
+        paths += [f"/usr/share/fonts/truetype/noto/{family}-Bold.ttf",
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+    # macOS / Windows 兜底（多文字覆盖的系统字体）
+    if kind == "sans":
+        paths += ["/System/Library/Fonts/PingFang.ttc",
+                  "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                  "C:/Windows/Fonts/msyhbd.ttc", "C:/Windows/Fonts/arialbd.ttf"]
+    else:
+        paths += ["/System/Library/Fonts/Supplemental/Songti.ttc",
+                  "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+                  "C:/Windows/Fonts/simsun.ttc", "C:/Windows/Fonts/georgiab.ttf"]
+    return paths
+
+
+def find_font(kind, suffix, size):
+    for path in font_candidates(kind, suffix):
         if os.path.exists(path):
             # Noto CJK TTC 内顺序 JP, KR, SC, TC, HK，取 SC 字形
-            index = 2 if "Noto" in path and path.endswith(".ttc") else 0
+            index = 2 if "CJK" in path and path.endswith(".ttc") else 0
             try:
-                return ImageFont.truetype(path, size, index=index)
+                return ImageFont.truetype(path, size, index=index), path
             except Exception:
                 continue
-    sys.exit(f"找不到{kind}中文字体，请用 --font-file 指定一个粗体中文字体文件。")
+    return None, None
 
 
 def hex_to_rgb(h):
@@ -148,10 +212,11 @@ def auto_color(im, cx, cy, avoid=(), explain=False):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="一字。照片体")
+    ap = argparse.ArgumentParser(description="一字。照片体（多语言）")
     ap.add_argument("photo")
-    ap.add_argument("char", help="单个汉字（选字规则见 SKILL.md）")
-    ap.add_argument("--out", help="输出路径，默认 <字>.jpg")
+    ap.add_argument("word", help="一个词：中文单字，或任何语言的一个名词（选词规则见 SKILL.md）")
+    ap.add_argument("--lang", default="", help="语言代码提示（如 ar/hi/th），默认按文字系统自动识别")
+    ap.add_argument("--out", help="输出路径，默认 <词>.jpg")
     ap.add_argument("--color", default="auto",
                     help="auto（默认，自适应对撞）/ 品红/红/黄/绿/青/蓝 / #RRGGBB")
     ap.add_argument("--avoid", default="", help="auto 时避开的颜色，逗号分隔（批量轮换用）")
@@ -163,14 +228,17 @@ def main():
     ap.add_argument("--font-file", help="指定字体文件，覆盖 --font")
     ap.add_argument("--x", type=float, default=0.5, help="字中心横位置 0-1")
     ap.add_argument("--y", type=float, default=0.52, help="字中心纵位置 0-1")
-    ap.add_argument("--size", type=float, default=0.16, help="字宽占画面比例（甜区 0.13-0.18）")
+    ap.add_argument("--size", type=float, default=0.16,
+                    help="单字字宽占画面比例（甜区 0.13-0.18）；多字母词按此字号起步自适应缩放")
     ap.add_argument("--crop-x", type=float, default=0.5, help="裁方横位置 0-1")
     ap.add_argument("--crop-y", type=float, default=0.5, help="裁方纵位置 0-1")
     ap.add_argument("--explain", action="store_true", help="打印自适应选色打分")
     args = ap.parse_args()
 
-    if len(args.char) != 1:
-        sys.exit("只许一个字。两个字就变标题了。")
+    word = args.word.strip().rstrip("。.")
+    if not word or " " in word or len(word) > 14:
+        sys.exit("只许一个词。中文一个字，其他语言一个名词；带空格或太长就变标题了。")
+    script, suffix, rtl = detect_script(word)
 
     im = Image.open(args.photo).convert("RGB")
     w, h = im.size
@@ -193,32 +261,67 @@ def main():
         hexval = PALETTE[color_name][0]
     color = hex_to_rgb(hexval)
 
-    # 字体
+    # 字体：按场景定衬线/无衬线，按文字系统找对应粗体；该文字无衬线档时回退无衬线
     kind = args.font
     if kind == "auto":
         kind = "serif" if args.scene in SERIF_SCENES else "sans"
-    if args.font_file:
-        font = ImageFont.truetype(args.font_file, int(side * args.size))
-    else:
-        font = find_font(kind, int(side * args.size))
+
+    def load_font(font_size):
+        if args.font_file:
+            return ImageFont.truetype(args.font_file, font_size), kind
+        font, _ = find_font(kind, suffix, font_size)
+        if font is not None:
+            return font, kind
+        font, _ = find_font("sans", suffix, font_size)
+        if font is not None:
+            return font, "sans(fallback)"
+        sys.exit(f"找不到 {script} 文字系统的粗体字体，请用 --font-file 指定。")
 
     draw = ImageDraw.Draw(im)
-    cx, cy = side * args.x, side * args.y
-    bbox = draw.textbbox((0, 0), args.char, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    draw.text((cx - tw / 2 - bbox[0], cy - th / 2 - bbox[1]),
-              args.char, font=font, fill=color)
+    direction = "rtl" if rtl else "ltr"
+    text_kw = {"direction": direction}
+    if args.lang:
+        text_kw["language"] = args.lang
 
-    # 空心圆环句号：直径约字宽 1/4，贴字右下，底边与字底齐平
-    d = tw * 0.27
+    # 词长自适应：单字（汉字/假名/谚文）按 --size 占宽；多字母词缩放进版心
+    # （词宽上限 46% 画面、字号上限 20%），短词放大、长词缩小，视觉重量恒定。
+    font_size = int(side * args.size)
+    for _ in range(3):
+        font, kind_used = load_font(font_size)
+        bbox = draw.textbbox((0, 0), word, font=font, **text_kw)
+        tw = bbox[2] - bbox[0]
+        if len(word) == 1 and script in ("Han", "Hiragana", "Katakana", "Hangul"):
+            break
+        target_w = side * 0.46
+        if tw <= target_w and font_size >= side * 0.20:
+            break
+        new_size = int(font_size * target_w / max(tw, 1))
+        new_size = max(int(side * 0.07), min(new_size, int(side * 0.20)))
+        if new_size == font_size:
+            break
+        font_size = new_size
+    font, kind_used = load_font(font_size)
+    bbox = draw.textbbox((0, 0), word, font=font, **text_kw)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+
+    cx, cy = side * args.x, side * args.y
+    draw.text((cx - tw / 2 - bbox[0], cy - th / 2 - bbox[1]),
+              word, font=font, fill=color, **text_kw)
+
+    # 空心圆环句号：所有语言统一用圆环（品牌记号），贴词的句尾侧下角，
+    # LTR 在右、RTL 在左；直径与单字版一致，不随词长变。
+    d = side * args.size * 0.27
     ring_w = max(2, int(d * 0.22))
-    rx = cx + tw / 2 + d * 0.18
+    if rtl:
+        rx = cx - tw / 2 - d * 1.18
+    else:
+        rx = cx + tw / 2 + d * 0.18
     ry = cy + th / 2 - d
     draw.ellipse([rx, ry, rx + d, ry + d], outline=color, width=ring_w)
 
-    out = args.out or f"{args.char}.jpg"
+    out = args.out or f"{word}.jpg"
     im.save(out, quality=92)
-    print(f"{out}  字={args.char}。 字体={kind} 颜色={color_name} {hexval}")
+    print(f"{out}  词={word}。 文字={script} 字体={kind_used} 颜色={color_name} {hexval}")
 
 
 if __name__ == "__main__":
