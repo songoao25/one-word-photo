@@ -1,5 +1,7 @@
 # one-word-photo「一字。」
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 一张没修过的日常照片，正中央压一个巨大的霓虹色词，后面跟一个小小的「。」
 
 草。楼。食。犬。dog。Stadt。قارب。पहाड़。——词说的是人人看得见的东西，
@@ -136,6 +138,8 @@ python3 examples/build_examples.py   # 从 Lorem Picsum 拉公开底图并重渲
 完全免费、没有任何收费，所有人都可以用。谢谢她。
 
 ## License
+
+本项目及作者个人全部开源项目均采用 [MITNC-1.0（MIT + No Claude）](LICENSE) 许可证。
 
 代码与 Skill 文档：MIT（见 [LICENSE](LICENSE)）。
 示例底图为 Unsplash 摄影师作品，经 Lorem Picsum 获取，版权归原摄影师，
