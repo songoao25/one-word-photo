@@ -5,8 +5,12 @@
 [![GitHub forks](https://img.shields.io/github/forks/songoao25/one-word-photo)](https://github.com/songoao25/one-word-photo/forks)
 [![Last commit](https://img.shields.io/github/last-commit/songoao25/one-word-photo)](https://github.com/songoao25/one-word-photo/commits)
 [![Issues](https://img.shields.io/github/issues/songoao25/one-word-photo)](https://github.com/songoao25/one-word-photo/issues)
+[![Bilingual](https://img.shields.io/badge/Languages-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue.svg)](README.zh-CN.md)
 
 **English** | [简体中文](README.zh-CN.md)
+
+This project and all of the author's open-source projects are licensed under MITNC-1.0 (MIT + No Claude).
+本项目及作者个人全部开源项目均采用 MITNC-1.0（MIT + No Claude）许可证。
 
 An unretouched everyday photo with one giant neon word pressed into the center, followed by a small full stop.
 
@@ -17,6 +21,26 @@ This is an Agent Skill plus a rendering script. The Skill (`SKILL.md`) makes the
 Examples use public-library photos (credits in [examples/CREDITS.md](examples/CREDITS.md)); see the [Chinese README](README.zh-CN.md) for the full gallery, multilingual examples, usage, and aesthetic rules.
 
 Inspired by @Rosyforo.
+
+## Usage
+
+Requires Python 3 and Pillow (the official wheel ships libraqm for complex
+text shaping), plus a bold CJK font, which the script finds automatically
+(Noto CJK on Linux, PingFang/Songti on macOS, Microsoft YaHei/SimSun on
+Windows).
+
+```bash
+pip install Pillow
+
+python3 render.py photo.jpg dog --scene animal
+python3 render.py photo.jpg Stadt --scene architecture
+python3 render.py photo.jpg mountain --scene nature --font serif --color auto
+```
+
+The word, script, and serif/sans choice follow the decision tree in
+[SKILL.md](SKILL.md), which also carries the per-language word rules and a
+core category word list for 60+ languages. The renderer covers every common
+writing system and was tested across 78 languages with no missing glyphs.
 
 ## License
 
