@@ -5,6 +5,7 @@
 [![GitHub forks](https://img.shields.io/github/forks/songoao25/one-word-photo)](https://github.com/songoao25/one-word-photo/forks)
 [![Last commit](https://img.shields.io/github/last-commit/songoao25/one-word-photo)](https://github.com/songoao25/one-word-photo/commits)
 [![Issues](https://img.shields.io/github/issues/songoao25/one-word-photo)](https://github.com/songoao25/one-word-photo/issues)
+[![Bilingual](https://img.shields.io/badge/Languages-English%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue.svg)](README.md)
 
 [English](README.md) | **简体中文**
 
