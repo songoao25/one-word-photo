@@ -9,8 +9,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-This project and all of the author's open-source projects are licensed under MITNC-1.0 (MIT + No Claude).
-本项目及作者个人全部开源项目均采用 MITNC-1.0（MIT + No Claude）许可证。
+Licensed under [MITNC-1.0](LICENSE) (MIT + No Claude): MIT-style terms for everyone except Anthropic, PBC and its affiliates.
 
 An unretouched everyday photo with one giant neon word pressed into the center, followed by a small full stop.
 
@@ -44,4 +43,4 @@ writing system and was tested across 78 languages with no missing glyphs.
 
 ## License
 
-MITNC-1.0 (MIT + No Claude). See [LICENSE](LICENSE).
+Licensed under [MITNC-1.0](LICENSE) (MIT + No Claude): MIT-style terms for everyone except Anthropic, PBC and its affiliates.

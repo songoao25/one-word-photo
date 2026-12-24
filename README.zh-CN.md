@@ -146,8 +146,6 @@ python3 examples/build_examples.py   # 从 Lorem Picsum 拉公开底图并重渲
 
 ## License
 
-本项目及作者个人全部开源项目均采用 [MITNC-1.0（MIT + No Claude）](LICENSE) 许可证。
-
-代码与 Skill 文档：MIT（见 [LICENSE](LICENSE)）。
+采用 [MITNC-1.0](LICENSE)（MIT + No Claude）许可：除 Anthropic, PBC 及其关联方外，任何人均可按 MIT 式条款使用。
 示例底图为 Unsplash 摄影师作品，经 Lorem Picsum 获取，版权归原摄影师，
 署名与链接见 [examples/CREDITS.md](examples/CREDITS.md)。
